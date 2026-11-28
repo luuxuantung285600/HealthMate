@@ -7,7 +7,7 @@ class TrackingPage extends StatelessWidget {
   const TrackingPage({
     required this.header,
     required this.children,
-    this.headerHeight = 72,
+    this.headerHeight = 68,
     this.showProfileAvatar = true,
     super.key,
   });
@@ -15,9 +15,11 @@ class TrackingPage extends StatelessWidget {
   final List<Widget> children;
   final double headerHeight;
   final bool showProfileAvatar;
+
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return CustomScrollView(
       slivers: [
         SliverAppBar(
@@ -34,10 +36,11 @@ class TrackingPage extends StatelessWidget {
                 maxWidth: AppSpacing.contentWidth,
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   if (showProfileAvatar) ...[
-                    const ProfileAvatar(),
-                    const SizedBox(width: 10),
+                    const ProfileAvatar(size: 40),
+                    const SizedBox(width: 12),
                   ],
                   Expanded(
                     child: DefaultTextStyle.merge(
@@ -58,7 +61,7 @@ class TrackingPage extends StatelessWidget {
                 maxWidth: AppSpacing.contentWidth,
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 28 + bottomInset),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: children,

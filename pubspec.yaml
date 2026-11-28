@@ -96,9 +96,19 @@ flutter:
     - assets/nutrition/catalog-additions-2026-11-19.json
     - assets/nutrition/catalog-additions-off-2026-11-19.json
     - assets/fonts/public_sans/OFL.txt
+    - assets/fonts/phosphor/LICENSE.txt
     - assets/fonts/healthmate_icons/LICENSE.txt
 
   fonts:
+    - family: PhosphorRegular
+      fonts:
+        - asset: assets/fonts/phosphor/Phosphor.ttf
+    - family: PhosphorBold
+      fonts:
+        - asset: assets/fonts/phosphor/Phosphor-Bold.ttf
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/fonts/phosphor/Phosphor-Fill.ttf
     - family: HealthMateIcons
       fonts:
         - asset: assets/fonts/healthmate_icons/HealthMateIcons.ttf

@@ -133,12 +133,15 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
       key: const ValueKey('progress-screen'),
       showProfileAvatar: false,
       header: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Text(
               'Tiến độ',
-              style: theme.textTheme.headlineLarge?.copyWith(
-                fontWeight: FontWeight.w400,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
               ),
             ),
           ),
@@ -152,7 +155,17 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 child: JournalExportDialog(initialRange: exportRange),
               ),
             ),
-            icon: const Icon(AppIcons.download),
+            style: IconButton.styleFrom(
+              backgroundColor: theme.brightness == Brightness.dark
+                  ? const Color(0xFF1F222E)
+                  : const Color(0xFFEFEFF4),
+              foregroundColor: theme.colorScheme.onSurface,
+              minimumSize: const Size(40, 40),
+              fixedSize: const Size(40, 40),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(AppIcons.download, size: 19),
           ),
         ],
       ),

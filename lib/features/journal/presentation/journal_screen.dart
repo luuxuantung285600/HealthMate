@@ -314,7 +314,17 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           catalog,
           initialConsumedAt: _timeOnSelectedDate(selectedDate),
         ),
-        icon: const Icon(AppIcons.filePenLine),
+        style: IconButton.styleFrom(
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF1F222E)
+              : const Color(0xFFEFEFF4),
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+          minimumSize: const Size(40, 40),
+          fixedSize: const Size(40, 40),
+          padding: EdgeInsets.zero,
+          shape: const CircleBorder(),
+        ),
+        icon: const Icon(AppIcons.filePenLine, size: 19),
       ),
       subtitle: '',
       compactHeader: true,
@@ -354,8 +364,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                   catalog,
                   initialConsumedAt: _timeOnSelectedDate(selectedDate),
                 ),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          icon: const Icon(AppIcons.plus),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(50),
+            shape: const StadiumBorder(),
+          ),
+          icon: const Icon(AppIcons.plusBold, size: 18),
           label: const Text('Thêm bữa ăn'),
         ),
         const SizedBox(height: AppSpacing.sm),

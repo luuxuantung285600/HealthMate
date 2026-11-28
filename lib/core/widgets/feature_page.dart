@@ -30,6 +30,7 @@ class FeaturePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -48,9 +49,10 @@ class FeaturePage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         if (showProfileAvatar) ...[
-                          const ProfileAvatar(),
+                          const ProfileAvatar(size: 40),
                           const SizedBox(width: 12),
                         ],
                         Expanded(
@@ -59,7 +61,12 @@ class FeaturePage extends StatelessWidget {
                             child: Text(
                               title,
                               style:
-                                  titleStyle ?? theme.textTheme.headlineSmall,
+                                  titleStyle ??
+                                  theme.textTheme.headlineSmall?.copyWith(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.4,
+                                  ),
                             ),
                           ),
                         ),
@@ -78,11 +85,12 @@ class FeaturePage extends StatelessWidget {
                     SizedBox(
                       height:
                           headerGap ??
-                          (compactHeader ? AppSpacing.sm : AppSpacing.lg),
+                          (compactHeader ? AppSpacing.md : AppSpacing.lg),
                     ),
                     ...children,
                     const SizedBox(height: AppSpacing.xl),
                     const HealthDisclaimer(),
+                    if (bottomInset > 0) SizedBox(height: bottomInset),
                   ],
                 ),
               ),

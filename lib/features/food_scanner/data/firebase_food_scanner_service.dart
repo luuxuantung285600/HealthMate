@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/config/gemini_ai_client.dart';
 import '../../../core/errors/operation_diagnostics.dart';
 
 import '../models/ai_food_suggestion.dart';
@@ -125,12 +126,44 @@ class FirebaseFoodScannerService implements FoodScannerService {
     if (!const {'image/jpeg', 'image/png', 'image/webp'}.contains(mimeType)) {
       throw const FoodScannerFailure('Định dạng ảnh chưa được hỗ trợ.');
     }
-    // There is no provisioned vision gateway yet. Sending to Firebase directly
-    // would bypass the server policy; changing image provider needs new consent.
-    throw const FoodScannerFailure(
-      'Quét ảnh AI đang chờ cấu hình dịch vụ bảo vệ hạn mức. Bạn vẫn có thể tìm món, quét mã vạch hoặc nhập thủ công.',
-      code: 'gateway-not-configured',
-    );
+    if (!GeminiAiClient.isAvailable) {
+      throw const FoodScannerFailure(
+        'Quét ảnh AI đang chờ cấu hình dịch vụ bảo vệ hạn mức. Bạn vẫn có thể tìm món, quét mã vạch hoặc nhập thủ công.',
+        code: 'gateway-not-configured',
+      );
+    }
+    final client = FoodScannerHttpClient();
+    try {
+      final rawJson = await GeminiAiClient.generateVisionJson(
+        model: FoodScannerConfig.modelName,
+        systemInstruction: systemInstruction,
+        generationConfig: generationConfig,
+        imageBytes: bytes,
+        mimeType: mimeType,
+        prompt:
+            'Nhận diện món ăn trong ảnh và trả JSON đúng schema đã yêu cầu.',
+        timeout: FoodScannerConfig.requestTimeout,
+        httpClient: client,
+      );
+      if (rawJson.trim().isEmpty) {
+        throw const FoodScannerFailure(
+          'AI chưa trả kết quả nhận diện. Hãy chụp rõ món hơn hoặc nhập thủ công.',
+          code: 'empty-response',
+        );
+      }
+      return AiFoodSuggestion.fromJsonText(rawJson);
+    } on FoodScannerFailure {
+      rethrow;
+    } on FormatException {
+      throw const FoodScannerFailure(
+        'Kết quả AI chưa đúng định dạng dinh dưỡng. Hãy thử lại hoặc nhập thủ công.',
+        code: 'invalid-response',
+      );
+    } catch (error) {
+      throw scannerFailureFor(error);
+    } finally {
+      client.close();
+    }
   }
 }
 

@@ -436,89 +436,149 @@ class _ExerciseGifPreviewState extends ConsumerState<ExerciseGifPreview>
     ],
   );
 
-  Widget _thumbnail(ExerciseDbService service, ThemeData theme) => SizedBox(
-    key: const ValueKey('exercise-gif-frame'),
-    height: widget.height ?? 150,
-    width: double.infinity,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        ColoredBox(
-          color: _uri != null
-              ? (theme.brightness == Brightness.dark
-                    ? Colors.black
-                    : Colors.white)
-              : theme.colorScheme.surfaceContainer,
-          child: _uri != null
-              ? _media()
-              : _loading
-              ? const Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              : Center(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 44),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _error == null
-                              ? AppIcons.workout
-                              : AppIcons.cloudAlert,
-                          color: theme.colorScheme.onSurfaceVariant,
-                          size: 28,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          !service.enabled
-                              ? 'GIF kiểm thử'
-                              : _error == null
-                              ? 'GIF minh họa'
-                              : 'Chưa tải được',
-                          style: theme.textTheme.labelSmall,
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-        ),
-        if (!_loading)
-          Positioned(
-            right: 4,
-            bottom: 4,
-            child: IconButton.filledTonal(
-              key: ValueKey(
-                _uri != null ? 'pause-exercise-gif' : 'load-exercise-gif',
-              ),
-              tooltip: _uri != null
-                  ? (_playing ? 'Tạm dừng GIF' : 'Phát GIF')
-                  : !service.enabled
-                  ? 'GIF chỉ có trong bản kiểm thử'
-                  : (_error ?? 'Xem GIF'),
-              onPressed: _uri != null
-                  ? () => setState(() => _playing = !_playing)
-                  : service.enabled
-                  ? _load
+  Widget _thumbnail(ExerciseDbService service, ThemeData theme) {
+    final compactSquare = (widget.height ?? 150) <= 120;
+    return SizedBox(
+      key: const ValueKey('exercise-gif-frame'),
+      height: widget.height ?? 150,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: _uri != null
+                  ? (theme.brightness == Brightness.dark
+                        ? Colors.black
+                        : const Color(0xFFF4F4F6))
                   : null,
-              style: IconButton.styleFrom(
-                backgroundColor: _uri != null ? const Color(0xE6212121) : null,
-                foregroundColor: _uri != null ? Colors.white : null,
-                minimumSize: const Size(44, 44),
-              ),
-              icon: Icon(
-                _uri != null && _playing ? AppIcons.pause : AppIcons.play,
-                size: 18,
+              gradient: _uri == null
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      stops: [0.0, 0.45, 1.0],
+                      colors: [
+                        Color(0xFF3A3D45),
+                        Color(0xFF23252B),
+                        Color(0xFF15161A),
+                      ],
+                    )
+                  : null,
+            ),
+            child: _uri != null
+                ? _media()
+                : _loading
+                ? const Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Subtle sunlit gym studio diagonal highlight beam
+                      Positioned(
+                        top: -20,
+                        left: -10,
+                        width: 90,
+                        height: 140,
+                        child: Transform.rotate(
+                          angle: -0.35,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.white.withValues(alpha: 0.14),
+                                  Colors.white.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            8,
+                            8,
+                            8,
+                            compactSquare ? 8 : 40,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _error == null
+                                    ? AppIcons.workout
+                                    : AppIcons.cloudAlert,
+                                color: Colors.white.withValues(alpha: 0.88),
+                                size: compactSquare ? 28 : 30,
+                              ),
+                              if (!compactSquare) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  !service.enabled
+                                      ? 'GIF kiểm thử'
+                                      : _error == null
+                                      ? 'GIF minh họa'
+                                      : 'Chưa tải được',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: Colors.white70,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+          if (!_loading)
+            Positioned(
+              right: 4,
+              bottom: 4,
+              child: IconButton.filledTonal(
+                key: ValueKey(
+                  _uri != null ? 'pause-exercise-gif' : 'load-exercise-gif',
+                ),
+                tooltip: _uri != null
+                    ? (_playing ? 'Tạm dừng GIF' : 'Phát GIF')
+                    : !service.enabled
+                    ? 'GIF chỉ có trong bản kiểm thử'
+                    : (_error ?? 'Xem GIF'),
+                onPressed: _uri != null
+                    ? () => setState(() => _playing = !_playing)
+                    : service.enabled
+                    ? _load
+                    : null,
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xB318191E),
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0x6618191E),
+                  disabledForegroundColor: Colors.white54,
+                  minimumSize: compactSquare
+                      ? const Size(32, 32)
+                      : const Size(40, 40),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: Icon(
+                  _uri != null && _playing ? AppIcons.pause : AppIcons.play,
+                  size: compactSquare ? 14 : 17,
+                ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _MemoryGif extends StatefulWidget {

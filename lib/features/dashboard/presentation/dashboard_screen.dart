@@ -6,7 +6,6 @@ import '../../../core/config/app_feature_flags.dart';
 import '../../journal/providers/journal_quick_action_provider.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_meal_visuals.dart';
-import '../../../core/theme/app_feature_visuals.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -28,6 +27,8 @@ import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
 import '../../nutrition_targets/providers/nutrition_target_providers.dart';
 import '../../wellness/providers/energy_providers.dart';
+import '../../wellness/providers/wellness_providers.dart';
+import '../../wellness/models/wellness_models.dart';
 import '../../nutrition_targets/presentation/nutrition_target_form.dart';
 import '../../nutrition_targets/presentation/personal_nutrition_planner.dart';
 import '../../profile/models/body_metric.dart';
@@ -39,10 +40,29 @@ import '../../weekly_reflection/presentation/weekly_reflection_card.dart';
 import '../providers/dashboard_providers.dart';
 import 'dashboard_goals_card.dart';
 import 'widgets/mfp_calories_card.dart';
-import 'widgets/home_nutrient_panels.dart';
 import 'widgets/home_dashboard_page.dart';
 import 'widgets/home_day_selector.dart';
+import 'widgets/home_wellness_cards.dart';
 import 'widgets/mfp_meal_card.dart';
+
+final _weekMacroTotalsProvider = FutureProvider.autoDispose
+    .family<Map<String, NutritionTotals>, DateTime>((ref, monday) async {
+      final uid = ref.watch(authSessionProvider).value?.uid;
+      if (uid == null) return const {};
+      final end = DateTime(monday.year, monday.month, monday.day + 7);
+      final logs = await ref
+          .watch(nutritionRepositoryProvider)
+          .loadRange(uid, monday, end);
+      final grouped = <String, List<MealLog>>{};
+      for (final log in logs) {
+        final dateKey = log.dateKey ?? localDateKey(log.consumedAt.toLocal());
+        grouped.putIfAbsent(dateKey, () => []).add(log);
+      }
+      return {
+        for (final entry in grouped.entries)
+          entry.key: totalMealNutrition(entry.value),
+      };
+    }, retry: (_, _) => null);
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -182,6 +202,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final metricsState = ref.watch(latestBodyMetricProvider(day));
     final targetState = ref.watch(nutritionTargetProvider(key));
     final budgetState = ref.watch(dailyEnergyBudgetProvider(key));
+    final stepState = ref.watch(stepHistoryProvider);
+    final sleepState = ref.watch(sleepHistoryProvider);
+    final daySteps = stepState.value
+        ?.where((s) => s.day == key)
+        .firstOrNull
+        ?.steps;
+    final daySleep = _sleepForDay(sleepState.value ?? const <SleepLog>[], day);
     final budget = !budgetState.isLoading && !budgetState.hasError
         ? budgetState.value
         : null;
@@ -213,6 +240,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final oldMeals = !previousMeals.isLoading && !previousMeals.hasError
         ? previousMeals.value ?? const <MealLog>[]
         : const <MealLog>[];
+    final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
+    final weekTotals = Map<String, NutritionTotals>.from(
+      ref.watch(_weekMacroTotalsProvider(monday)).value ?? const {},
+    );
+    if (totals != null && totals.kcal > 0) {
+      weekTotals[key] = totals;
+    }
     return HomeDashboardPage(
       key: const ValueKey('dashboard-screen'),
       header: Row(
@@ -244,19 +278,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           const Spacer(),
           const ProfileAvatar(size: 40),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
           IconButton(
             key: const ValueKey('today-date-picker'),
             tooltip: 'Chọn ngày theo dõi',
             onPressed: () => _chooseDay(day, today),
-            icon: const Icon(AppIcons.calendarDays, size: 26),
+            style: IconButton.styleFrom(
+              backgroundColor: theme.brightness == Brightness.dark
+                  ? const Color(0xFF1F222E)
+                  : const Color(0xFFEBEBEF),
+              foregroundColor: theme.colorScheme.onSurface,
+              minimumSize: const Size(40, 40),
+              fixedSize: const Size(40, 40),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(AppIcons.calendarDays, size: 20),
           ),
         ],
       ),
       hero: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HomeDaySelector(day: day, today: today, onSelected: _selectDay),
+          HomeDaySelector(
+            day: day,
+            today: today,
+            dayTotals: weekTotals,
+            onSelected: _selectDay,
+          ),
           if (hasError) ...[
             _LoadErrorCard(onRetry: () => _retry(day)),
             const SizedBox(height: 12),
@@ -264,6 +313,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           MfpCaloriesCard(
             key: const ValueKey('dashboard-today-card'),
             editKey: const ValueKey('today-target-edit'),
+            dayBadgeLabel: day == today
+                ? 'Hôm nay'
+                : '${day.day}/${day.month}',
+            nutritionTarget: targetReady ? targetState.value : null,
             onViewReport: () => context.go(AppRoutes.progress),
             onViewMeals: () => _viewJournal(day),
             onViewActivity: () => _viewJournal(day),
@@ -311,57 +364,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       children: [
-        HomeNutrientPanels(
-          totals: totals,
-          target: targetReady ? targetState.value : null,
-          targetStatus: targetState.isLoading
-              ? 'Đang tải mốc…'
-              : targetState.hasError
-              ? 'Chưa tải được mốc'
-              : null,
-          onEditTarget: targetReady
-              ? () => openNutritionTargetForm(
-                  context,
-                  ref,
-                  key == localDateKey(today) ? targetState.value : null,
-                )
-              : null,
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const ValueKey('today-add-meal'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppFeatureVisual.nutrition.foreground(
-                    theme.brightness,
-                  ),
-                  foregroundColor: theme.brightness == Brightness.dark
-                      ? Colors.black
-                      : Colors.white,
-                ),
-                onPressed: _opening
-                    ? null
-                    : () => _quickEntry(day, JournalQuickAction.addMeal),
-                icon: const Icon(AppIcons.plus),
-                label: const Text('Thêm bữa ăn'),
-              ),
-            ),
-            if (ref.watch(appFeatureFlagsProvider).foodScannerEnabled) ...[
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                key: const ValueKey('today-shortcut-scan'),
-                tooltip: 'Chụp món ăn',
-                onPressed: () => _quickEntry(day, JournalQuickAction.scanFood),
-                icon: const Icon(AppIcons.camera),
-              ),
-            ],
-          ],
-        ),
         if (day != today)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               'Ghi cho ngày ${DateFormat('dd/MM/yyyy').format(day)}',
               key: const ValueKey('today-entry-date'),
@@ -378,96 +383,110 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onPressed: () => retryEnergyBudget(ref, key),
             child: const Text('Chưa tải đủ ngân sách · Thử lại'),
           ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 10),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
-                'Bữa ăn',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                'Bữa ăn hôm nay',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            TextButton(
-              onPressed: () => _viewJournal(day),
-              child: const Text('Nhật ký'),
+            if (ref.watch(appFeatureFlagsProvider).foodScannerEnabled) ...[
+              IconButton(
+                key: const ValueKey('today-shortcut-scan'),
+                tooltip: 'Chụp món ăn',
+                onPressed: () => _quickEntry(day, JournalQuickAction.scanFood),
+                style: IconButton.styleFrom(
+                  backgroundColor: theme.brightness == Brightness.dark
+                      ? const Color(0xFF222430)
+                      : const Color(0xFFF3F4F8),
+                  foregroundColor: theme.colorScheme.onSurface,
+                  minimumSize: const Size(48, 48),
+                  fixedSize: const Size(48, 48),
+                  shape: const CircleBorder(),
+                ),
+                icon: const Icon(AppIcons.camera, size: 21),
+              ),
+              const SizedBox(width: 8),
+            ],
+            IconButton(
+              key: const ValueKey('today-add-meal'),
+              tooltip: 'Thêm bữa ăn',
+              onPressed: _opening
+                  ? null
+                  : () => _quickEntry(day, JournalQuickAction.addMeal),
+              style: IconButton.styleFrom(
+                backgroundColor: theme.brightness == Brightness.dark
+                    ? const Color(0xFF222430)
+                    : const Color(0xFFF3F4F8),
+                foregroundColor: theme.colorScheme.onSurface,
+                minimumSize: const Size(48, 48),
+                fixedSize: const Size(48, 48),
+                shape: const CircleBorder(),
+              ),
+              icon: const Icon(AppIcons.plusBold, size: 22),
             ),
           ],
         ),
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              for (final type in MealType.values) ...[
-                if (type != MealType.values.first)
-                  const Divider(height: 1, indent: 48, endIndent: 14),
-                Builder(
-                  builder: (context) {
-                    final entries = meals.where((m) => m.type == type).toList();
-                    final last = oldMeals
-                        .where((m) => m.type == type)
-                        .firstOrNull;
-                    final kcal = entries.fold(
-                      0.0,
-                      (sum, m) => sum + m.totals.kcal,
-                    );
-                    return MfpMealCard(
-                      key: ValueKey('today-meal-${type.name}'),
-                      embedded: true,
-                      icon: AppMealVisuals.icon(type),
-                      accent: AppMealVisuals.color(context, type),
-                      mealName: type.label,
-                      onLogTap: _opening ? null : () => _enterMeal(day, type),
-                      summary: !mealReady
-                          ? (mealsState.hasError
-                                ? 'Chưa tải được bữa ăn'
-                                : 'Đang tải…')
-                          : entries.isEmpty
-                          ? null
-                          : '${NumberFormat('#,##0', 'vi').format(kcal)} kcal · ${entries.expand((m) => m.items).map((item) => item.name).take(3).join(', ')}',
-                      onView: entries.isEmpty ? null : () => _viewJournal(day),
-                      recentMealHint: last?.items
-                          .map((item) => item.name)
-                          .join(', '),
-                      onQuickAddTap: last == null || _opening
-                          ? null
-                          : () => _enterMeal(day, type, copy: last),
-                    );
-                  },
-                ),
-              ],
-            ],
+        const SizedBox(height: 10),
+        for (final type in MealType.values) ...[
+          Builder(
+            builder: (context) {
+              final entries = meals.where((m) => m.type == type).toList();
+              final mealItems = entries.expand((m) => m.items).toList();
+              final last = oldMeals.where((m) => m.type == type).firstOrNull;
+              final mealTotals = entries.isEmpty
+                  ? null
+                  : totalMealNutrition(entries);
+              return MfpMealCard(
+                key: ValueKey('today-meal-${type.name}'),
+                icon: AppMealVisuals.icon(type),
+                accent: AppMealVisuals.color(context, type),
+                mealName: type.label,
+                items: mealItems,
+                totals: mealTotals,
+                onLogTap: _opening ? null : () => _enterMeal(day, type),
+                summary: !mealReady
+                    ? (mealsState.hasError
+                          ? 'Chưa tải được bữa ăn'
+                          : 'Đang tải…')
+                    : entries.isEmpty
+                    ? null
+                    : mealItems.map((item) => item.name).take(3).join(', '),
+                onView: entries.isEmpty ? null : () => _viewJournal(day),
+                recentMealHint: last?.items.map((item) => item.name).join(', '),
+                onQuickAddTap: last == null || _opening
+                    ? null
+                    : () => _enterMeal(day, type, copy: last),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 14),
+        Text(
+          'Hoạt động & sức khỏe',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 24),
-        Card(
-          key: const ValueKey('today-water-card'),
-          child: ListTile(
-            leading: Icon(
-              AppIcons.water,
-              color: AppFeatureVisual.water.foreground(theme.brightness),
-            ),
-            title: const Text('Nước uống'),
-            subtitle: Text(
-              waterState.isLoading
-                  ? 'Đang tải…'
-                  : waterState.hasError
-                  ? 'Chưa tải được'
-                  : '${NumberFormat.decimalPattern('vi').format(totalWaterMl(water))} ml',
-            ),
-            onTap: () => _quickEntry(day, JournalQuickAction.addWater),
-            trailing: TextButton(
-              key: const ValueKey('dashboard-quick-water'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppFeatureVisual.water.foreground(
-                  theme.brightness,
-                ),
-              ),
-              onPressed: action.isLoading ? null : () => _quickAddWater(day),
-              child: const Text('+250 ml'),
-            ),
-          ),
+        const SizedBox(height: 10),
+        HomeWellnessCards(
+          steps: daySteps,
+          stepsLoading: stepState.isLoading,
+          waterMl: totalWaterMl(water),
+          waterLoading: waterState.isLoading || waterState.hasError,
+          waterActionLoading: action.isLoading,
+          onQuickAddWater: () => _quickAddWater(day),
+          onOpenWater: () => _quickEntry(day, JournalQuickAction.addWater),
+          sleepLog: daySleep,
+          sleepLoading: sleepState.isLoading,
+          onOpenSteps: () => context.push('${AppRoutes.wellness}?tab=1'),
+          onOpenSleep: () => context.push('${AppRoutes.wellness}?tab=3'),
         ),
         const SizedBox(height: 12),
         DetailsDisclosure(
@@ -517,6 +536,13 @@ BodyMetric? _latestWeight(List<BodyMetric> metrics) {
     (latest, current) =>
         current.measuredAt.isAfter(latest.measuredAt) ? current : latest,
   );
+}
+
+SleepLog? _sleepForDay(List<SleepLog> logs, DateTime day) {
+  final targetKey = localDateKey(day);
+  final matches = logs.where((s) => localDateKey(s.end.toLocal()) == targetKey);
+  if (matches.isEmpty) return null;
+  return matches.reduce((a, b) => b.end.isAfter(a.end) ? b : a);
 }
 
 class _MetricGrid extends StatelessWidget {

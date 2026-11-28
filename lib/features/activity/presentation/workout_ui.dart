@@ -1,7 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_feature_visuals.dart';
 import '../../../core/theme/app_icons.dart';
+
+class SavedWorkoutIdsNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => <String>{};
+
+  void toggle(String id) {
+    final next = {...state};
+    if (!next.remove(id)) next.add(id);
+    state = next;
+  }
+}
+
+final savedWorkoutIdsProvider =
+    NotifierProvider<SavedWorkoutIdsNotifier, Set<String>>(
+      SavedWorkoutIdsNotifier.new,
+    );
 
 Color workoutAccent(BuildContext context) =>
     AppFeatureVisual.workout.foreground(Theme.of(context).brightness);
@@ -210,9 +227,14 @@ class WorkoutSectionTabs extends StatelessWidget {
     Key key,
   ) {
     final theme = Theme.of(context);
-    final color = selected
-        ? theme.colorScheme.onSurface
-        : theme.colorScheme.onSurfaceVariant;
+    final isDark = theme.brightness == Brightness.dark;
+    final activeColor = isDark
+        ? const Color(0xFFF5F5F7)
+        : const Color(0xFF111111);
+    final inactiveColor = isDark
+        ? const Color(0xFF8E8E93)
+        : const Color(0xFF76767C);
+    final color = selected ? activeColor : inactiveColor;
     return Semantics(
       selected: selected,
       child: InkWell(
@@ -220,23 +242,25 @@ class WorkoutSectionTabs extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+          constraints: const BoxConstraints(minHeight: 46),
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
                 color: selected
-                    ? workoutAccent(context)
-                    : theme.colorScheme.outlineVariant,
-                width: selected ? 3 : 1,
+                    ? activeColor
+                    : (isDark
+                          ? const Color(0xFF24262F)
+                          : const Color(0xFFEBEBEF)),
+                width: selected ? 2.2 : 1,
               ),
             ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 8),
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 7),
               Flexible(
                 child: Text(
                   label,

@@ -1,11 +1,14 @@
-import '../theme/app_icons.dart';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../features/journal/providers/journal_date_provider.dart';
 import '../../features/journal/providers/journal_quick_action_provider.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_feature_visuals.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_spacing.dart';
 import '../theme/home_palette.dart';
 
 Color _destinationColor(int branch, Brightness brightness) => switch (branch) {
@@ -14,8 +17,8 @@ Color _destinationColor(int branch, Brightness brightness) => switch (branch) {
   5 => AppFeatureVisual.report.foreground(brightness),
   _ =>
     brightness == Brightness.dark
-        ? const Color(0xFFEEEEEE)
-        : const Color(0xFF262626),
+        ? const Color(0xFFF5F7FA)
+        : const Color(0xFF14161F),
 };
 
 class AppShell extends ConsumerWidget {
@@ -88,6 +91,7 @@ class AppShell extends ConsumerWidget {
             (destination) => destination.branch == currentBranch,
           );
           return Scaffold(
+            extendBody: !showRail,
             body: SafeArea(
               bottom: showRail,
               child: Row(
@@ -162,6 +166,9 @@ class AppShell extends ConsumerWidget {
   }
 }
 
+/// iOS-style floating Liquid Glass capsule tab bar with live backdrop blur,
+/// diagonal specular rim highlights, top meniscus sheen, and raised liquid
+/// lens selection pill.
 class _FloatingNavigationBar extends StatelessWidget {
   const _FloatingNavigationBar({
     required this.currentBranch,
@@ -186,93 +193,150 @@ class _FloatingNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      elevation: 0,
-      shadowColor: scheme.shadow.withValues(alpha: 0.12),
-      shape: Border(top: BorderSide(color: scheme.outlineVariant)),
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final style = Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600);
-            var height = 76.0;
-            for (final label in [
-              ...destinations.map((d) => d.label),
-              'Thêm món',
-            ]) {
-              final painter =
-                  TextPainter(
-                    text: TextSpan(text: label, style: style),
-                    maxLines: 2,
-                    textDirection: Directionality.of(context),
-                    textScaler: MediaQuery.textScalerOf(context),
-                  )..layout(
-                    maxWidth:
-                        (constraints.maxWidth / (destinations.length + 1) - 4)
-                            .clamp(1, double.infinity),
-                  );
-              final needed = painter.height + 56;
-              if (needed > height) height = needed;
-              painter.dispose();
-            }
-            return SizedBox(
-              height: height,
-              child: Row(
-                children: [
-                  for (final destination in destinations.take(2))
-                    Expanded(
-                      child: _NavigationButton(
-                        key: destination.key,
-                        label: destination.label,
-                        icon: currentBranch == destination.branch
-                            ? destination.selected
-                            : destination.icon,
-                        selected: currentBranch == destination.branch,
-                        selectedColor: _destinationColor(
-                          destination.branch,
-                          Theme.of(context).brightness,
-                        ),
-                        onTap: () => onSelect(destination.branch),
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    const capsuleRadius = BorderRadius.all(Radius.circular(38));
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final style = theme.textTheme.labelSmall?.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          );
+          var height = 68.0;
+          for (final label in [
+            ...destinations.map((d) => d.label),
+            'Thêm món',
+          ]) {
+            final painter =
+                TextPainter(
+                  text: TextSpan(text: label, style: style),
+                  maxLines: 2,
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                )..layout(
+                  maxWidth:
+                      (constraints.maxWidth / (destinations.length + 1) - 8)
+                          .clamp(1, double.infinity),
+                );
+            final needed = painter.height + 50;
+            if (needed > height) height = needed;
+            painter.dispose();
+          }
+
+          return Container(
+            height: height,
+            decoration: BoxDecoration(
+              borderRadius: capsuleRadius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.44 : 0.09),
+                  blurRadius: 24,
+                  blurStyle: BlurStyle.outer,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: (isDark
+                          ? const Color(0xFF7B9CFF)
+                          : const Color(0xFFA8C5FF))
+                      .withValues(alpha: isDark ? 0.08 : 0.14),
+                  blurRadius: 16,
+                  blurStyle: BlurStyle.outer,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: capsuleRadius,
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                child: CustomPaint(
+                  foregroundPainter: _LiquidGlassRimPainter(isDark: isDark),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: capsuleRadius,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        stops: const [0.0, 0.48, 1.0],
+                        colors: isDark
+                            ? [
+                                const Color(0xFF363B4E).withValues(alpha: 0.56),
+                                const Color(0xFF181B26).withValues(alpha: 0.44),
+                                const Color(0xFF2B3042).withValues(alpha: 0.52),
+                              ]
+                            : [
+                                Colors.white.withValues(alpha: 0.66),
+                                const Color(0xFFF3F6FF).withValues(alpha: 0.46),
+                                Colors.white.withValues(alpha: 0.60),
+                              ],
                       ),
                     ),
-                  Expanded(
-                    child: _NavigationButton(
-                      key: const ValueKey('quick-add-menu'),
-                      label: 'Thêm món',
-                      icon: AppIcons.plus,
-                      selected: false,
-                      actionColor: AppFeatureVisual.nutrition.foreground(
-                        Theme.of(context).brightness,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          children: [
+                            for (final destination in destinations.take(2))
+                              Expanded(
+                                child: _NavigationButton(
+                                  key: destination.key,
+                                  label: destination.label,
+                                  icon: currentBranch == destination.branch
+                                      ? destination.selected
+                                      : destination.icon,
+                                  selected: currentBranch == destination.branch,
+                                  selectedColor: _destinationColor(
+                                    destination.branch,
+                                    theme.brightness,
+                                  ),
+                                  onTap: () => onSelect(destination.branch),
+                                ),
+                              ),
+                            Expanded(
+                              child: _NavigationButton(
+                                key: const ValueKey('quick-add-menu'),
+                                label: 'Thêm món',
+                                icon: AppIcons.plusBold,
+                                selected: false,
+                                actionColor: AppFeatureVisual.nutrition
+                                    .foreground(theme.brightness),
+                                onTap: onQuickAdd,
+                              ),
+                            ),
+                            for (final destination in destinations.skip(2))
+                              Expanded(
+                                child: _NavigationButton(
+                                  key: destination.key,
+                                  label: destination.label,
+                                  icon: currentBranch == destination.branch
+                                      ? destination.selected
+                                      : destination.icon,
+                                  selected: currentBranch == destination.branch,
+                                  selectedColor: _destinationColor(
+                                    destination.branch,
+                                    theme.brightness,
+                                  ),
+                                  onTap: () => onSelect(destination.branch),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                      onTap: onQuickAdd,
                     ),
                   ),
-                  for (final destination in destinations.skip(2))
-                    Expanded(
-                      child: _NavigationButton(
-                        key: destination.key,
-                        label: destination.label,
-                        icon: currentBranch == destination.branch
-                            ? destination.selected
-                            : destination.icon,
-                        selected: currentBranch == destination.branch,
-                        selectedColor: _destinationColor(
-                          destination.branch,
-                          Theme.of(context).brightness,
-                        ),
-                        onTap: () => onSelect(destination.branch),
-                      ),
-                    ),
-                ],
+                ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -299,11 +363,16 @@ class _NavigationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final inactiveColor = isDark
+        ? const Color(0xFFD5DAE6).withValues(alpha: 0.82)
+        : const Color(0xFF2B303C).withValues(alpha: 0.78);
     final color =
         actionColor ??
         (selected
             ? selectedColor ?? theme.colorScheme.primary
-            : theme.colorScheme.onSurfaceVariant);
+            : inactiveColor);
+
     return Semantics(
       selected: selected,
       button: true,
@@ -312,64 +381,213 @@ class _NavigationButton extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (actionColor != null)
-                ExcludeSemantics(
+        borderRadius: BorderRadius.circular(32),
+        splashColor: color.withValues(alpha: 0.12),
+        highlightColor: Colors.transparent,
+        child: Center(
+          child: actionColor != null
+              ? ExcludeSemantics(
                   child: Container(
-                    width: 52,
-                    height: 52,
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
-                      color: actionColor,
                       shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: isDark
+                            ? const [Color(0xFFF7F9FC), Color(0xFFDCE3F0)]
+                            : const [Color(0xFF2C303D), Color(0xFF12141C)],
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: isDark ? 0.85 : 0.28,
+                        ),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.36 : 0.22,
+                          ),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                    child: Icon(
-                      icon,
-                      size: 32,
-                      color: theme.brightness == Brightness.dark
-                          ? Colors.black
-                          : Colors.white,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Subtle top-left liquid glass lens reflection on '+' orb
+                        Positioned(
+                          top: 3,
+                          left: 7,
+                          right: 7,
+                          height: 16,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.white.withValues(
+                                    alpha: isDark ? 0.65 : 0.26,
+                                  ),
+                                  Colors.white.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          icon,
+                          size: 24,
+                          color: isDark
+                              ? const Color(0xFF12141C)
+                              : Colors.white,
+                        ),
+                      ],
                     ),
                   ),
                 )
-              else ...[
-                AnimatedContainer(
+              : AnimatedContainer(
                   key: ValueKey('navigation-indicator-$label'),
-                  duration: const Duration(milliseconds: 180),
-                  width: 52,
-                  height: 32,
-                  alignment: Alignment.center,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: double.infinity,
+                  height: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: selected
-                        ? color.withValues(alpha: .13)
+                        ? (isDark
+                              ? Colors.white.withValues(alpha: 0.15)
+                              : Colors.white.withValues(alpha: 0.82))
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(32),
+                    border: selected
+                        ? Border.all(
+                            color: Colors.white.withValues(
+                              alpha: isDark ? 0.28 : 0.96,
+                            ),
+                            width: 1.1,
+                          )
+                        : null,
+                    boxShadow: selected
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.24 : 0.07,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null,
                   ),
-                  child: Icon(
-                    icon,
-                    color: color,
-                    size: 24,
-                    applyTextScaling: false,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        color: color,
+                        size: 22,
+                        applyTextScaling: false,
+                      ),
+                      const SizedBox(height: 2),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 10.5,
+                            height: 1.1,
+                            color: color,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  label,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ],
-            ],
-          ),
         ),
       ),
     );
   }
+}
+
+/// Draws the signature iOS Liquid Glass optical rim: diagonal bright specular
+/// edges (top-left & bottom-right), subtle prismatic chromatic tint at sides,
+/// and a curved inner top meniscus sheen.
+class _LiquidGlassRimPainter extends CustomPainter {
+  const _LiquidGlassRimPainter({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final radius = Radius.circular(size.height / 2);
+    final rrect = RRect.fromRectAndRadius(rect.deflate(0.65), radius);
+
+    // 1. Diagonal optical specular rim border
+    final rimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        stops: const [0.0, 0.30, 0.52, 0.75, 1.0],
+        colors: isDark
+            ? [
+                Colors.white.withValues(alpha: 0.46),
+                const Color(0xFF9BB8FF).withValues(alpha: 0.18),
+                Colors.white.withValues(alpha: 0.08),
+                const Color(0xFFD7B4FF).withValues(alpha: 0.18),
+                Colors.white.withValues(alpha: 0.34),
+              ]
+            : [
+                Colors.white.withValues(alpha: 0.98),
+                const Color(0xFFD6E6FF).withValues(alpha: 0.55),
+                Colors.white.withValues(alpha: 0.35),
+                const Color(0xFFEBD9FF).withValues(alpha: 0.55),
+                Colors.white.withValues(alpha: 0.90),
+              ],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, rimPaint);
+
+    // 2. Inner top convex meniscus highlight (signature liquid surface tension)
+    final topSheenRect = Rect.fromLTWH(
+      size.height * 0.42,
+      1.6,
+      (size.width - size.height * 0.84).clamp(0, size.width),
+      2.2,
+    );
+    if (topSheenRect.width > 0) {
+      final sheenPaint = Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.0),
+            Colors.white.withValues(alpha: isDark ? 0.30 : 0.85),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(topSheenRect);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(topSheenRect, const Radius.circular(2)),
+        sheenPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiquidGlassRimPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }
