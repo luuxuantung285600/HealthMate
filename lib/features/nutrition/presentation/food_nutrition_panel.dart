@@ -1,6 +1,7 @@
 import '../../../core/theme/app_icons.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../core/theme/home_palette.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
 import '../models/extra_nutrients.dart';
@@ -222,19 +223,35 @@ Future<void> showFoodNutritionSheet(
             _NutrientRow(
               'Muối quy đổi',
               value.saltEquivalentG == null
-                  ? 'Chưa có dữ liệu'
+                  ? '—'
                   : '${foodNumber(value.saltEquivalentG!)} g',
             ),
             const Text(
               'Muối (g) = natri (mg) × 2,5 / 1.000; đây không chỉ là muối thêm khi nấu.',
             ),
-            for (final nutrient in ExtraNutrient.values)
-              _NutrientRow(
-                nutrient.label,
-                value.extraNutrients[nutrient.name] != null
-                    ? '${foodNumber(value.extraNutrients[nutrient.name]!)} ${nutrient.unit}'
-                    : 'Chưa có dữ liệu',
-              ),
+            for (final group in [
+              'Thành phần khác',
+              'Vitamin',
+              'Khoáng chất',
+              'Carotenoid',
+            ]) ...[
+              const SizedBox(height: 20),
+              Text(group, style: Theme.of(context).textTheme.titleMedium),
+              for (final nutrient in ExtraNutrient.values.where(
+                (n) => n.group == group,
+              ))
+                _NutrientRow(
+                  nutrient.label,
+                  (value.extraNutrients[nutrient.name] ?? 0) > 0
+                      ? '${NumberFormat('0.######', 'vi_VN').format(value.extraNutrients[nutrient.name]!)} ${nutrient.unit}'
+                      : '—',
+                ),
+            ],
+            const Text(
+              '“—”: chưa có số liệu đủ căn cứ hoặc nguồn công bố bằng 0. '
+              'Số 0 từ nguồn vẫn được giữ khi tính toán. Retinol không đồng nhất với vitamin A RAE; '
+              'axit folic không đồng nhất với folat tổng. Không cộng các dạng này với nhau.',
+            ),
             const SizedBox(height: 16),
             Text(
               'Tỷ lệ trên biểu đồ tính theo năng lượng từ đạm, đường bột và chất béo (4/4/9 kcal mỗi gram). '

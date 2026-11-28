@@ -95,6 +95,7 @@ flutter:
     - assets/nutrition/usda-current.json
     - assets/nutrition/catalog-additions-2026-11-19.json
     - assets/nutrition/catalog-additions-off-2026-11-19.json
+    - assets/nutrition/micronutrients-2026-11-29.json
     - assets/fonts/public_sans/OFL.txt
     - assets/fonts/phosphor/LICENSE.txt
     - assets/fonts/healthmate_icons/LICENSE.txt

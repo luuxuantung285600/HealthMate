@@ -1,6 +1,6 @@
 import { foodPayload, configPayload, text, validFoodId, entityVersion } from './validation.mjs';
 import {foodPhotoPreview,foodPhotoEditor,showRestorePhotoGuard,validateEditorPhoto,photoPayload} from './food-photos.mjs';
-import {catalogExtras,saltFromSodium} from './nutrition-values.mjs';
+import {catalogExtras,saltFromSodium,nutrientDefinitions} from './nutrition-values.mjs';
 import { filterRows, canControlAccount, exportRows, paginateRows, paginationNumbers, collectAdminRows } from './list-model.mjs';
 import {foodBrowseGroups} from './food-browse-groups.mjs';
 import { downloadReport } from './report-download.mjs';
@@ -349,6 +349,9 @@ function viewFood(row){openEditor('Chi tiết món ăn',[
   pill(row.isActive===false?'Đã xóa khỏi danh mục':'Đang hiển thị',row.isActive===false?'off':''),
   h('p',{},`Trên 100 g: ${row.kcalPer100g} kcal · Đạm ${row.proteinGPer100g} g · Carb ${row.carbsGPer100g} g · Béo ${row.fatGPer100g} g · Xơ ${row.fiberGPer100g??'Chưa có dữ liệu'}`),
   h('p',{},`Đường tổng: ${catalogExtras(row).sugar==null?'Chưa có dữ liệu':`${catalogExtras(row).sugar} g`} · Natri: ${catalogExtras(row).sodium==null?'Chưa có dữ liệu':`${catalogExtras(row).sodium} mg`} · Muối quy đổi: ${saltFromSodium(catalogExtras(row).sodium)==null?'Chưa có dữ liệu':`${saltFromSodium(catalogExtras(row).sodium).toLocaleString('vi-VN',{maximumFractionDigits:3})} g`} / 100 g`),
+  h('details',{open:true},h('summary',{},'Vitamin, khoáng chất và thành phần khác / 100 g'),
+    ...nutrientDefinitions.filter(n=>!['sugar','sodium'].includes(n.key)).map(n=>h('p',{},`${n.label}: ${(catalogExtras(row)[n.key]??0)>0?`${catalogExtras(row)[n.key].toLocaleString('vi-VN',{maximumFractionDigits:6})} ${n.unit}`:'—'}`)),
+    h('p',{class:'muted'},'“—”: chưa có số liệu đủ căn cứ hoặc nguồn công bố bằng 0. Các dạng vitamin A và folat có định nghĩa khác nhau, không cộng với nhau.')),
   h('p',{},`Nguồn: ${row.sourceLabel}`),h('p',{},...String(row.sourceUrl??'').split(/(?<=[/._-])/).flatMap(part=>[part,h('wbr')])),h('p',{},`Tên tương đương: ${(row.alternateNames??[]).join(', ')||'—'}`),
   ...(row.barcode?[h('p',{},`Mã vạch: ${row.barcode}`)]:[]),
   ...(row.servingGrams?[h('p',{},`Khẩu phần: ${row.servingLabel || 'Tham khảo'} · ${row.servingGrams} g`)]:[]),
@@ -392,7 +395,7 @@ function editFood(row=null,{photoFocus=false,draft=null}={}) {
     h('div',{class:'field-row'},field('sugarGPer100g','Đường tổng (g/100 g)',extras.sugar,{type:'number',optional:true}),sodium),
     salt,h('p',{class:'muted'},'Để trống khi nguồn không có đường, natri hoặc chất xơ; chỉ nhập 0 khi nguồn xác nhận bằng 0. Muối quy đổi từ natri, không chỉ là lượng muối thêm.'),
     h('details',{},h('summary',{},'Vi chất và thành phần (chỉ nhập khi có nguồn)'),
-      ...[['saturatedFat','Béo bão hòa (g)'],['potassium','Kali (mg)'],['calcium','Canxi (mg)'],['iron','Sắt (mg)'],['vitaminC','Vitamin C (mg)'],['cholesterol','Cholesterol (mg)']].map(([key,label])=>field(`extra-${key}`,`${label} / 100 g`,extras[key],{type:'number',optional:true})),
+      ...nutrientDefinitions.filter(n=>!['sugar','sodium'].includes(n.key)).map(n=>field(`extra-${n.key}`,`${n.label} (${n.unit}) / 100 g`,extras[n.key],{type:'number',optional:true})),
       field('barcode','Mã vạch',data.barcode,{optional:true,max:14}),
       h('label',{class:'field'},'Phân loại theo thành phần đã kiểm chứng',h('select',{name:'dietaryClass'},...Object.entries({preserve:'Giữ theo dữ liệu nguồn',unknown:'Chưa rõ',vegan:'Thuần thực vật',vegetarian:'Chay có trứng/sữa',nonVegetarian:'Có thành phần động vật'}).map(([value,label])=>h('option',{value,selected:value===(data.dietaryClass??'preserve')},label)))),
       field('ingredientNames','Thành phần: mỗi dòng một mục',(data.ingredientNames??[]).join('\n'),{type:'textarea',max:6059,optional:true}),checkbox('ingredientsKnown','Đã đối chiếu danh sách thành phần',data.ingredientsKnown===true)),

@@ -126,6 +126,10 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('quick-add-menu')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('quick-add-meal')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('quick-add-meal')));
+      await tester.pumpAndSettle();
+      expect(find.byType(MealFormDialog), findsOneWidget);
       expect(find.byKey(const ValueKey('meal-type')), findsNothing);
       expect(
         find.descendant(
@@ -234,11 +238,58 @@ void main() {
         );
         expect(find.text('238,05 kcal'), findsOneWidget);
         expect(find.text('Muối quy đổi'), findsOneWidget);
-        expect(find.text('Chưa có dữ liệu'), findsNWidgets(9));
+        // This recipe has no verified micronutrients: show dash, never fake 0.
+        expect(find.text('—'), findsNWidgets(33));
         await _capture(
           tester,
           key,
           'nutrition-${dark ? 'dark' : 'light'}-${scale.toInt()}',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'sourced vitamin rows remain readable and show missing values as dash dark=$dark',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final key = GlobalKey();
+        final food = foods.singleWhere((f) => f.id == 'vn2007-1001');
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              foodCatalogProvider.overrideWith((ref) => Stream.value(const [])),
+            ],
+            child: MaterialApp(
+              theme: dark ? AppTheme.dark : AppTheme.light,
+              builder: (context, child) =>
+                  RepaintBoundary(key: key, child: child!),
+              home: FoodPortionDialog(initial: 100, food: food),
+            ),
+          ),
+        );
+        final button = find.byKey(const ValueKey('show-food-nutrition'));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.text('0,14 mg'), findsOneWidget);
+        expect(find.text('0,06 mg'), findsOneWidget);
+        expect(find.text('Vitamin D (D2 + D3)'), findsOneWidget);
+        expect(find.text('0 mcg'), findsNothing);
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Vitamin')),
+          alignment: 0.02,
+        );
+        await tester.pumpAndSettle();
+        await _capture(
+          tester,
+          key,
+          'micronutrients-${dark ? 'dark' : 'light'}',
         );
         expect(tester.takeException(), isNull);
       },

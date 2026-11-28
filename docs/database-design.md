@@ -1737,3 +1737,27 @@ barcode/label/dish/catalog/recipe. Note giữ căn cứ OCR/nguồn quy đổi; 
 Chỉ số chưa biết không thay bằng 0. Không lưu ảnh phân tích mặc định.
 
 Chi tiết: [quản trị có trợ lý](admin-assisted-management-2026-11-19.md).
+
+## Vi chất mở rộng - 29/11/2026
+
+Giai đoạn 4 giữ map extraNutrientsPer100g, bổ sung các key/đơn vị đã khai báo
+trong data/food_catalog/micronutrient-schema.json. Không thay ID thực phẩm hoặc
+các macro cũ. Vitamin A RAE/retinol, folat tổng/axit folic là các trường riêng;
+đồng lưu mg, iod/selen/biotin/carotenoid lưu mcg. Không suy IU của vitamin A
+sang mcg khi nguồn không xác định dạng vitamin.
+
+Snapshot nutrientVectorV1 nhận vector legacy 8 phần tử hoặc vector mở rộng
+32 phần tử với cùng 8 vị trí đầu. Không chấp nhận độ dài trung gian, số âm,
+NaN/Infinity, chuỗi thay số hoặc quá giới hạn. Vi chất thiếu là null trong
+vector, 0 có nguồn giữ nguyên; UI có thể hiện cả hai bằng “—” theo chú thích.
+Không backfill snapshot lịch sử. Phải phát hành Rules trước client ghi 32
+phần tử; app cũ chưa hiểu phần mở rộng cần được nâng phiên bản.
+
+Overlay offline chỉ làm giàu khi toàn bộ định danh/nguồn/cơ sở đo/macro khớp,
+không ghi đè giá trị đã tồn tại. Công cụ plan cloud là read-only/offline; không
+tự ghi production hoặc thay catalog đã được admin gỡ dữ liệu rõ ràng.
+Sau khi được người dùng cho phép, publisher riêng đã thêm từng field thiếu
+với precondition updateTime và audit create-only, không thay trạng thái
+hiển thị hoặc sửa lịch sử. Thông tin nguồn nằm ở
+sourceDetails.micronutrientEvidence gồm URL/hash nguồn và mã/trang/FDC ID.
+Nguồn, giới hạn và kiểm thử: [báo cáo vi chất](micronutrients-2026-11-29.md).

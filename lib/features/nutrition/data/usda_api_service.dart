@@ -162,6 +162,30 @@ class UsdaApiService {
       1089: 'iron',
       1162: 'vitaminC',
       1253: 'cholesterol',
+      1106: 'vitaminA',
+      1105: 'vitaminARetinol',
+      1165: 'vitaminB1',
+      1166: 'vitaminB2',
+      1167: 'vitaminB3',
+      1170: 'vitaminB5',
+      1175: 'vitaminB6',
+      1177: 'folate',
+      1186: 'folicAcid',
+      1178: 'vitaminB12',
+      1114: 'vitaminD',
+      1109: 'vitaminE',
+      1185: 'vitaminK',
+      1176: 'biotin',
+      1090: 'magnesium',
+      1091: 'phosphorus',
+      1095: 'zinc',
+      1098: 'copper',
+      1101: 'manganese',
+      1103: 'selenium',
+      1100: 'iodine',
+      1108: 'alphaCarotene',
+      1107: 'betaCarotene',
+      1122: 'lycopene',
     };
 
     for (final n in nutrients) {
@@ -173,7 +197,10 @@ class UsdaApiService {
       final amount = rawAmount.toDouble();
       final unit = (detail is Map ? detail['unitName'] : n['unitName'])
           ?.toString()
-          .toLowerCase();
+          .toLowerCase()
+          .replaceAll('µg', 'mcg')
+          .replaceAll('μg', 'mcg')
+          .replaceAll('ug', 'mcg');
       final extraKey = extraIds[nutrientId];
       if (extraKey != null) {
         final definition = ExtraNutrient.values.byName(extraKey);
