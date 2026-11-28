@@ -68,20 +68,20 @@ class MfpCaloriesCard extends StatelessWidget {
 
     final macroRows = [
       (
-        label: 'Tinh bột',
-        value: nutritionTotals?.carbsKnown == true
-            ? nutritionTotals?.carbsG
-            : null,
-        goal: nutritionTarget?.carbsGTarget,
-        color: HomeMacroColors.carbs,
-      ),
-      (
         label: 'Đạm',
         value: nutritionTotals?.proteinKnown == true
             ? nutritionTotals?.proteinG
             : null,
         goal: nutritionTarget?.proteinGTarget,
         color: HomeMacroColors.protein,
+      ),
+      (
+        label: 'Tinh bột',
+        value: nutritionTotals?.carbsKnown == true
+            ? nutritionTotals?.carbsG
+            : null,
+        goal: nutritionTarget?.carbsGTarget,
+        color: HomeMacroColors.carbs,
       ),
       (
         label: 'Chất béo',
@@ -156,7 +156,9 @@ class MfpCaloriesCard extends StatelessWidget {
 
               final ringWidget = Semantics(
                 label:
-                    '${consumed == null ? 'Chưa có số liệu' : '${number.format(consumed)} kcal đã nạp'}${validTarget ? ', mục tiêu ${number.format(target)} kcal' : ''}.',
+                    '${consumed == null ? 'Chưa có số liệu' : '${number.format(consumed)} kcal đã nạp'}${validTarget ? ', mục tiêu ${number.format(target)} kcal' : ''}. '
+                    '${ring.hasProgress ? 'Đã nạp ${number.format(ring.progress * 100)} phần trăm mục tiêu.' : 'Chưa đủ dữ liệu để tính tiến độ mục tiêu.'} '
+                    '${ring.hasComposition ? 'Tỷ lệ năng lượng dưỡng chất: đạm ${number.format(ring.shares[0] * 100)} phần trăm, tinh bột ${number.format(ring.shares[1] * 100)} phần trăm, chất béo ${number.format(ring.shares[2] * 100)} phần trăm.' : 'Chưa có đủ dữ liệu để chia màu dưỡng chất.'}',
                 child: SizedBox.square(
                   dimension: ringDiameter,
                   child: CalorieMacroRing(
@@ -221,6 +223,8 @@ class MfpCaloriesCard extends StatelessWidget {
                             child: Text(
                               validTarget
                                   ? '${number.format(target)} kcal'
+                                  : targetStatus == null
+                                  ? 'Chưa đặt mục tiêu'
                                   : 'kcal đã nạp',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
@@ -319,8 +323,8 @@ class MfpCaloriesCard extends StatelessWidget {
                       ? '—'
                       : number.format(remaining.abs()),
                   label: remaining != null && remaining < 0
-                      ? 'Vượt mục tiêu'
-                      : 'Còn lại',
+                      ? 'Calo vượt mục tiêu'
+                      : 'Calo còn lại',
                   icon: AppIcons.flameFill,
                   color: remaining != null && remaining < 0
                       ? HomeMacroColors.carbs
@@ -363,6 +367,43 @@ class MfpCaloriesCard extends StatelessWidget {
               );
             },
           ),
+          if (exerciseCalories != null && exerciseCalories! > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Calo vận động thêm là ước tính. Chỉ cộng vào calo còn lại khi bạn xác nhận ngoài mức thường ngày.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (exerciseCaloriesPartial)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Một số hoạt động chỉ có số phút. Calo tập đang hiển thị phần đã có ước tính.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (consumed != null &&
+              validTarget &&
+              budgetAdjustmentKcal > 0 &&
+              budgetAdjustmentKcal.isFinite)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Nạp ròng: ${number.format(consumed)} − ${number.format(budgetAdjustmentKcal)} = ${number.format(consumed! - budgetAdjustmentKcal)} kcal. Mục tiêu gốc: ${number.format(target! - budgetAdjustmentKcal)} kcal.',
+                key: const ValueKey('home-net-energy'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (budgetNote != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -404,7 +445,7 @@ class _SegmentedMacroRow extends StatelessWidget {
         ? (value! / goal!).clamp(0.0, 1.0)
         : (value != null && value! > 0 ? 0.35 : 0.0);
     final valueText = value == null
-        ? '—'
+        ? (goal != null && goal! > 0 ? '—/${format.format(goal)}g' : '—')
         : goal != null && goal! > 0
         ? '${format.format(value)}/${format.format(goal)}g'
         : '${format.format(value)} g';
@@ -423,8 +464,8 @@ class _SegmentedMacroRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                valueText,
+              Text.rich(
+                TextSpan(text: valueText),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(

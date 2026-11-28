@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../../../core/config/ai_access_policy.dart';
 import '../../../core/config/app_feature_flags.dart';
+import '../../../core/config/gemini_ai_client.dart';
 import '../models/ai_food_suggestion.dart';
 import '../data/food_image_picker.dart';
 
@@ -15,20 +16,35 @@ final foodImagePickerProvider = Provider<FoodImagePicker>(
   (ref) => DeviceFoodImagePicker(),
 );
 
-final foodScannerServiceProvider = Provider<FoodScannerService>(
-  (ref) => _CheckedFoodScannerService(
-    reserve: () => ref.read(premiumQuotaProvider)(PremiumAiFeature.scan),
-    check: () {
-      if (!ref.read(appFeatureFlagsProvider).foodScannerEnabled) {
-        return const AiAccess(
-          allowed: false,
-          message: 'Quét món đang tạm tắt trong bản core.',
-        );
-      }
-      return ref.read(aiAccessProvider);
-    },
-  ),
-);
+final foodScannerServiceProvider = Provider<FoodScannerService>((ref) {
+  Future<void> reserve() => ref.read(premiumQuotaProvider)(PremiumAiFeature.scan);
+  AiAccess check() {
+    if (!ref.read(appFeatureFlagsProvider).foodScannerEnabled) {
+      return const AiAccess(
+        allowed: false,
+        message: 'Quét món đang tạm tắt trong bản core.',
+      );
+    }
+    return ref.read(aiAccessProvider);
+  }
+
+  if (GeminiAiClient.isAvailable) {
+    return _CheckedFoodScannerService(reserve: reserve, check: check);
+  }
+  return _UnavailableCheckedFoodScannerService(reserve: reserve, check: check);
+});
+
+class _UnavailableCheckedFoodScannerService extends _CheckedFoodScannerService
+    implements UnavailablePhotoScanner {
+  _UnavailableCheckedFoodScannerService({
+    required super.check,
+    required super.reserve,
+  });
+
+  @override
+  String get photoUnavailableReason =>
+      'Phân tích ảnh chưa sẵn sàng. Bạn có thể quét mã vạch hoặc tìm món.';
+}
 
 class _CheckedFoodScannerService implements FoodScannerService {
   _CheckedFoodScannerService({required this.check, required this.reserve});

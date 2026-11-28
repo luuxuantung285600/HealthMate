@@ -388,44 +388,57 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
             // Center area: pure floating 3D glass orb when empty, messages list when chatting
             Expanded(
               child: isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              'assets/design/ai_orb.png',
-                              width: 210,
-                              height: 210,
-                              fit: BoxFit.contain,
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        final orbSize = (constraints.maxHeight - 24).clamp(
+                          88.0,
+                          210.0,
+                        );
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
                             ),
-                            if (chat.phase == ChatPhase.loading) ...[
-                              const SizedBox(height: 16),
-                              const SizedBox(
-                                width: 120,
-                                child: LinearProgressIndicator(),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Image.asset(
+                                    'assets/design/ai_orb.png',
+                                    width: orbSize,
+                                    height: orbSize,
+                                    fit: BoxFit.contain,
+                                  ),
+                                  if (chat.phase == ChatPhase.loading) ...[
+                                    const SizedBox(height: 16),
+                                    const SizedBox(
+                                      width: 120,
+                                      child: LinearProgressIndicator(),
+                                    ),
+                                  ],
+                                  if (chat.error != null) ...[
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      chat.error!,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: scheme.error),
+                                    ),
+                                    if (chat.canRetry)
+                                      TextButton(
+                                        key: const ValueKey('chat-retry'),
+                                        onPressed: chat.busy
+                                            ? null
+                                            : controller.retry,
+                                        child: const Text('Thử lại'),
+                                      ),
+                                  ],
+                                ],
                               ),
-                            ],
-                            if (chat.error != null) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                chat.error!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: scheme.error),
-                              ),
-                              if (chat.canRetry)
-                                TextButton(
-                                  key: const ValueKey('chat-retry'),
-                                  onPressed: chat.busy
-                                      ? null
-                                      : controller.retry,
-                                  child: const Text('Thử lại'),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
+                            ),
+                          ),
+                        );
+                      },
                     )
                   : ListView(
                       key: const ValueKey('chat-messages'),

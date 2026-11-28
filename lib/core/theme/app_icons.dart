@@ -124,9 +124,11 @@ abstract final class AppIcons {
   static const IconData sandwich = IconData(0xe790, fontFamily: _regular);
   static const IconData scale = IconData(0xe750, fontFamily: _regular);
   static const IconData scanBarcode = IconData(0xe0b8, fontFamily: _regular);
+  static const IconData scanBarcodeBold = IconData(0xe0b8, fontFamily: _bold);
   static const IconData scanSearch = IconData(0xebb6, fontFamily: _regular);
   static const IconData scanner = IconData(0xebb6, fontFamily: _regular);
   static const IconData search = IconData(0xe30c, fontFamily: _regular);
+  static const IconData searchBold = IconData(0xe30c, fontFamily: _bold);
   static const IconData searchX = IconData(0xe30c, fontFamily: _regular);
   static const IconData send = IconData(0xe398, fontFamily: _regular);
   static const IconData settings2 = IconData(0xe434, fontFamily: _regular);
@@ -160,11 +162,13 @@ abstract final class AppIcons {
   static const IconData weight = IconData(0xe750, fontFamily: _regular);
   static const IconData wellness = IconData(0xe2da, fontFamily: _regular);
   static const IconData wheat = IconData(0xec68, fontFamily: _regular);
+  static const IconData wheatFill = IconData(0xec68, fontFamily: _fill);
   static const IconData workout = IconData(0xe0b6, fontFamily: _regular);
   static const IconData workoutSelected = IconData(0xe0b6, fontFamily: _fill);
   static const IconData wrench = IconData(0xe5d4, fontFamily: _regular);
   static const IconData x = IconData(0xe4f6, fontFamily: _regular);
   static const IconData zap = IconData(0xe2de, fontFamily: _regular);
+  static const IconData zapFill = IconData(0xe2de, fontFamily: _fill);
   static const IconData zapOff = IconData(0xe2e0, fontFamily: _regular);
 }
 

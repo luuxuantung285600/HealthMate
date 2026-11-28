@@ -619,6 +619,8 @@ void main() {
       await t.pumpAndSettle();
       final ctrl = c.read(chatControllerProvider.notifier);
       expect(await ctrl.send('Bữa tối ăn gì?', today), false);
+      await t.tap(find.byKey(const ValueKey('chat-history')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('chat-local-only')));
       await t.pumpAndSettle();
       await t.enterText(
@@ -652,7 +654,7 @@ void main() {
       );
       c.read(appRouterProvider).go(AppRoutes.chat);
       await t.pumpAndSettle();
-      final chip = find.widgetWithText(ActionChip, 'Kcal đã ghi');
+      final chip = find.text('Kcal đã ghi');
       await t.ensureVisible(chip);
       await t.tap(chip);
       await t.pumpAndSettle();

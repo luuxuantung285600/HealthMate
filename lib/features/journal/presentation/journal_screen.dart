@@ -262,6 +262,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
         );
       case JournalQuickAction.scanFood:
         await _scanFood(context, ref, catalog, selectedDate);
+      case JournalQuickAction.scanBarcode:
+        await openJournalMealForm(
+          context,
+          ref,
+          catalog,
+          initialEntryMode: MealEntryMode.manual,
+          initialConsumedAt: _timeOnSelectedDate(selectedDate),
+        );
       case JournalQuickAction.addWater:
         await _openWaterForm(context, ref, selectedDate);
       case JournalQuickAction.addActivity:
@@ -305,26 +313,55 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       showProfileAvatar: true,
       key: const ValueKey('journal-screen'),
       title: 'Nhật ký',
-      headerAction: IconButton(
-        key: const ValueKey('open-meal-drafts'),
-        tooltip: 'Bản nháp bữa ăn',
-        onPressed: () => openJournalMealForm(
-          context,
-          ref,
-          catalog,
-          initialConsumedAt: _timeOnSelectedDate(selectedDate),
-        ),
-        style: IconButton.styleFrom(
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF1F222E)
-              : const Color(0xFFEFEFF4),
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          minimumSize: const Size(40, 40),
-          fixedSize: const Size(40, 40),
-          padding: EdgeInsets.zero,
-          shape: const CircleBorder(),
-        ),
-        icon: const Icon(AppIcons.filePenLine, size: 19),
+      headerAction: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: const ValueKey('open-meal-drafts'),
+            tooltip: 'Bản nháp bữa ăn',
+            onPressed: () => openJournalMealForm(
+              context,
+              ref,
+              catalog,
+              initialConsumedAt: _timeOnSelectedDate(selectedDate),
+            ),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF1F222E)
+                  : const Color(0xFFEFEFF4),
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              minimumSize: const Size(40, 40),
+              fixedSize: const Size(40, 40),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(AppIcons.filePenLine, size: 19),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            key: const ValueKey('journal-add-meal'),
+            tooltip: 'Thêm bữa ăn',
+            onPressed: action.isLoading
+                ? null
+                : () => openJournalMealForm(
+                    context,
+                    ref,
+                    catalog,
+                    initialConsumedAt: _timeOnSelectedDate(selectedDate),
+                  ),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF8B5CF6)
+                  : const Color(0xFF7C4DFF),
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+              fixedSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(AppIcons.plusBold, size: 20),
+          ),
+        ],
       ),
       subtitle: '',
       compactHeader: true,
@@ -340,12 +377,24 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               : null,
           onPick: () => _pickJournalDate(context, ref, selectedDate),
         ),
-        const SizedBox(height: AppSpacing.md),
+        if (!DateUtils.isSameDay(selectedDate, ref.watch(localClockProvider)))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Ghi cho ngày ${DateFormat('dd/MM/yyyy').format(selectedDate)}',
+              key: const ValueKey('journal-entry-date'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        const SizedBox(height: AppSpacing.sm),
         if (action.isLoading ||
             waterAction.isLoading ||
             activityAction.isLoading)
           const Padding(
-            padding: EdgeInsets.only(bottom: AppSpacing.md),
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
             child: Text('Đang lưu thay đổi…'),
           ),
         JournalNutritionOverview(
@@ -354,31 +403,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           compact: true,
         ),
         const SizedBox(height: AppSpacing.sm),
-        FilledButton.icon(
-          key: const ValueKey('journal-add-meal'),
-          onPressed: action.isLoading
-              ? null
-              : () => openJournalMealForm(
-                  context,
-                  ref,
-                  catalog,
-                  initialConsumedAt: _timeOnSelectedDate(selectedDate),
-                ),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(50),
-            shape: const StadiumBorder(),
-          ),
-          icon: const Icon(AppIcons.plusBold, size: 18),
-          label: const Text('Thêm bữa ăn'),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Ghi cho ngày ${DateFormat('dd/MM/yyyy').format(selectedDate)}',
-          key: const ValueKey('journal-entry-date'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: AppSpacing.md),
         MealLogSection(
           // Recreate menu states when the owner changes. PopupMenuButton reads
           // its current widget callback when an already-open menu completes.

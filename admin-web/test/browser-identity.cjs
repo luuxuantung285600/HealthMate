@@ -89,7 +89,7 @@ let chrome,socket;
         badText:[...document.querySelectorAll('.panel,.stat,.field,.search,td,th')].filter(n=>{const s=getComputedStyle(n);return s.color===s.backgroundColor;}).length,
         icons:[...document.querySelectorAll('.nav-icon svg')].length,
         actionSize:[...document.querySelectorAll('.header-icon')].map(n=>{const r=n.getBoundingClientRect();return[r.width,r.height];})};})()`);
-      if(state.overflow||state.badText||state.icons!==9||(!state.font.includes('Public Sans')||!state.fontLoaded)||state.canvas!==(mode==='dark'?'rgb(0, 0, 0)':'rgb(255, 255, 255)')||state.actionSize.some(r=>r.some(n=>n<44)))throw Error(JSON.stringify({mode,width,page,...state}));
+      if(state.overflow||state.badText||state.icons!==11||(!state.font.includes('Public Sans')||!state.fontLoaded)||state.canvas!==(mode==='dark'?'rgb(0, 0, 0)':'rgb(255, 255, 255)')||state.actionSize.some(r=>r.some(n=>n<44)))throw Error(JSON.stringify({mode,width,page,...state}));
       if(page==='workouts'){
         if(!await evaluate("document.querySelectorAll('.exercise-table tbody tr').length===50&&!document.querySelector('.nav-soon')&&!document.querySelector('.exercise-media')"))throw Error('workout library or production GIF gate');
         const neutral=await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()");

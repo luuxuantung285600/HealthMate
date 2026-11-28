@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_feature_flags.dart';
 
-enum JournalQuickAction { addMeal, scanFood, addWater, addActivity }
+enum JournalQuickAction { addMeal, scanFood, scanBarcode, addWater, addActivity }
 
 final journalQuickActionProvider =
     NotifierProvider<JournalQuickActionController, JournalQuickAction?>(

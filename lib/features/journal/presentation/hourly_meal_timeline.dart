@@ -3,14 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_icons.dart';
-import '../../../core/theme/app_feature_visuals.dart';
-import '../../../core/theme/app_meal_visuals.dart';
-import '../../../core/theme/home_palette.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/presentation/food_photo_thumbnail.dart';
 import '../../nutrition/providers/food_photo_provider.dart';
 import '../models/meal_timeline.dart';
+import 'journal_nutrition_overview.dart';
 
 class HourlyMealTimeline extends StatelessWidget {
   const HourlyMealTimeline({
@@ -88,11 +86,15 @@ class _HourSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final label = '${group.hour.toString().padLeft(2, '0')}:00';
     final future = addAt == null;
+    final pillColor = isDark
+        ? const Color(0xFF1C1B29)
+        : theme.colorScheme.surfaceContainer;
     return Padding(
       key: ValueKey('journal-hour-${group.hour}'),
-      padding: const EdgeInsets.only(top: 12, bottom: 12),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -100,18 +102,42 @@ class _HourSection extends StatelessWidget {
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
+                  horizontal: 13,
+                  vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(28),
+                  color: pillColor,
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                child: Text(label, style: theme.textTheme.titleSmall),
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
-              const SizedBox(width: 14),
-              const Expanded(child: Divider()),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
+              Expanded(
+                child: group.meals.isNotEmpty
+                    ? SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: TimelineNutrition(
+                          key: ValueKey('journal-hour-totals-${group.hour}'),
+                          value: group.totals,
+                          showEnergy: true,
+                          compact: true,
+                        ),
+                      )
+                    : Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: isDark ? 0.28 : 0.55,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 10),
               IconButton.filledTonal(
                 key: ValueKey('add-meal-hour-${group.hour}'),
                 tooltip: future
@@ -122,79 +148,70 @@ class _HourSection extends StatelessWidget {
                     : () => onAdd!(addAt!),
                 style: IconButton.styleFrom(
                   minimumSize: const Size(48, 48),
-                  backgroundColor: theme.colorScheme.surfaceContainer,
+                  fixedSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                  backgroundColor: pillColor,
                   foregroundColor: theme.colorScheme.onSurface,
                 ),
-                icon: const Icon(AppIcons.plus),
+                icon: const Icon(AppIcons.plus, size: 20),
               ),
             ],
           ),
           if (group.meals.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            TimelineNutrition(
-              key: ValueKey('journal-hour-totals-${group.hour}'),
-              value: group.totals,
-              showEnergy: true,
-            ),
             for (final meal in group.meals)
               Padding(
                 key: ValueKey('meal-log-${meal.id}'),
-                padding: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.only(top: 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Icon(
-                          AppMealVisuals.icon(meal.type),
-                          color: AppMealVisuals.color(context, meal.type),
-                          size: 18,
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 4),
+                      child: Text(
+                        '${DateFormat('HH:mm').format(journalMealTime(meal))} · ${meal.items.length} món',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${DateFormat('HH:mm').format(journalMealTime(meal))} · ${meal.items.length} món',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppMealVisuals.color(context, meal.type),
-                            ),
-                          ),
-                        ),
-                        PopupMenuButton<String>(
-                          key: ValueKey('meal-menu-${meal.id}'),
-                          tooltip: 'Tùy chọn bữa ăn',
-                          onSelected: (action) {
-                            switch (action) {
-                              case 'edit':
-                                onEdit(meal);
-                              case 'duplicate':
-                                onDuplicate?.call(meal);
-                              case 'delete':
-                                onDelete(meal);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Text('Sửa'),
-                            ),
-                            if (onDuplicate != null)
-                              const PopupMenuItem(
-                                value: 'duplicate',
-                                child: Text('Nhân bản bữa'),
-                              ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Xóa'),
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                     for (final (index, item) in meal.items.indexed)
                       _TimelineFoodCard(
                         key: ValueKey('journal-food-${meal.id}-$index'),
                         item: item,
                         onEdit: () => onEdit(meal),
+                        menuButton: index == 0
+                            ? PopupMenuButton<String>(
+                                key: ValueKey('meal-menu-${meal.id}'),
+                                tooltip: 'Tùy chọn bữa ăn',
+                                padding: EdgeInsets.zero,
+                                iconSize: 18,
+                                onSelected: (action) {
+                                  switch (action) {
+                                    case 'edit':
+                                      onEdit(meal);
+                                    case 'duplicate':
+                                      onDuplicate?.call(meal);
+                                    case 'delete':
+                                      onDelete(meal);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('Sửa'),
+                                  ),
+                                  if (onDuplicate != null)
+                                    const PopupMenuItem(
+                                      value: 'duplicate',
+                                      child: Text('Nhân bản bữa'),
+                                    ),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('Xóa'),
+                                  ),
+                                ],
+                              )
+                            : null,
                       ),
                   ],
                 ),
@@ -210,25 +227,37 @@ class _TimelineFoodCard extends ConsumerWidget {
   const _TimelineFoodCard({
     required this.item,
     required this.onEdit,
+    this.menuButton,
     super.key,
   });
   final MealItemSnapshot item;
   final VoidCallback onEdit;
+  final Widget? menuButton;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final photo = ref.watch(foodPhotoProvider((item.foodId, item.name)));
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          item.name,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                item.name,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (menuButton != null)
+              SizedBox(width: 28, height: 28, child: menuButton!),
+          ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           '${snapshotQuantityLabel(item)} · ${item.hasNutritionData ? '${foodNumber(item.nutrition.kcal)} kcal' : 'Chưa có dinh dưỡng'}${item.isEstimated ? ' · Ước tính' : ''}',
           style: theme.textTheme.bodySmall?.copyWith(
@@ -236,40 +265,45 @@ class _TimelineFoodCard extends ConsumerWidget {
           ),
         ),
         if (item.hasNutritionData) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           TimelineNutrition(value: item.nutrition),
         ],
       ],
     );
     return Card(
+      elevation: 0,
+      color: isDark
+          ? const Color(0xFF191826)
+          : theme.colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onEdit,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final vertical =
-                  constraints.maxWidth < 270 ||
+                  constraints.maxWidth < 260 ||
                   MediaQuery.textScalerOf(context).scale(1) > 1.4;
               if (photo == null) return content;
               final thumbnail = FoodPhotoThumbnail(
                 foodId: item.foodId,
                 foodName: item.name,
-                size: vertical ? 80 : 72,
+                size: vertical ? 76 : 68,
               );
               return vertical
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         thumbnail,
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         content,
                       ],
                     )
                   : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         thumbnail,
                         const SizedBox(width: 14),
@@ -288,60 +322,81 @@ class TimelineNutrition extends StatelessWidget {
   const TimelineNutrition({
     required this.value,
     this.showEnergy = false,
+    this.compact = false,
     super.key,
   });
   final NutritionTotals value;
   final bool showEnergy;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 14,
-    runSpacing: 8,
-    children: [
-      for (final (label, icon, color, amount) in [
-        if (showEnergy)
-          (
-            'Năng lượng',
-            AppIcons.flame,
-            AppFeatureVisual.nutrition.foreground(Theme.of(context).brightness),
-            '${foodNumber(value.kcal)} kcal',
-          ),
+  Widget build(BuildContext context) {
+    final b = Theme.of(context).brightness;
+    final items = [
+      if (showEnergy)
         (
-          'Đạm',
-          AppIcons.zap,
-          HomePalette.macros(context).protein,
-          macroAmount(value.proteinG, value.proteinKnown),
+          'Năng lượng',
+          AppIcons.flameFill,
+          JournalMacroColors.energy(b),
+          '${foodNumber(value.kcal)} kcal',
         ),
-        (
-          'Carb',
-          AppIcons.wheat,
-          HomePalette.macros(context).carb,
-          macroAmount(value.carbsG, value.carbsKnown),
-        ),
-        (
-          'Chất béo',
-          AppIcons.droplet,
-          HomePalette.macros(context).fat,
-          macroAmount(value.fatG, value.fatKnown),
-        ),
-      ])
-        Semantics(
-          label: '$label $amount',
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 18),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  amount,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+      (
+        'Đạm',
+        AppIcons.zapFill,
+        JournalMacroColors.protein(b),
+        macroAmount(value.proteinG, value.proteinKnown),
+      ),
+      (
+        'Carb',
+        AppIcons.wheatFill,
+        JournalMacroColors.carbs(b),
+        macroAmount(value.carbsG, value.carbsKnown),
+      ),
+      (
+        'Chất béo',
+        AppIcons.dropFill,
+        JournalMacroColors.fat(b),
+        macroAmount(value.fatG, value.fatKnown),
+      ),
+    ];
+
+    Widget chip((String, IconData, Color, String) entry) {
+      final (label, icon, color, amount) = entry;
+      return Semantics(
+        label: '$label $amount',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: compact ? 15 : 17),
+            const SizedBox(width: 4),
+            Text(
+              amount,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-    ],
-  );
+      );
+    }
+
+    if (compact) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            chip(items[i]),
+          ],
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 14,
+      runSpacing: 8,
+      children: [for (final entry in items) chip(entry)],
+    );
+  }
 }

@@ -42,27 +42,9 @@ import 'dashboard_goals_card.dart';
 import 'widgets/mfp_calories_card.dart';
 import 'widgets/home_dashboard_page.dart';
 import 'widgets/home_day_selector.dart';
+import 'widgets/home_nutrient_panels.dart';
 import 'widgets/home_wellness_cards.dart';
 import 'widgets/mfp_meal_card.dart';
-
-final _weekMacroTotalsProvider = FutureProvider.autoDispose
-    .family<Map<String, NutritionTotals>, DateTime>((ref, monday) async {
-      final uid = ref.watch(authSessionProvider).value?.uid;
-      if (uid == null) return const {};
-      final end = DateTime(monday.year, monday.month, monday.day + 7);
-      final logs = await ref
-          .watch(nutritionRepositoryProvider)
-          .loadRange(uid, monday, end);
-      final grouped = <String, List<MealLog>>{};
-      for (final log in logs) {
-        final dateKey = log.dateKey ?? localDateKey(log.consumedAt.toLocal());
-        grouped.putIfAbsent(dateKey, () => []).add(log);
-      }
-      return {
-        for (final entry in grouped.entries)
-          entry.key: totalMealNutrition(entry.value),
-      };
-    }, retry: (_, _) => null);
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -240,13 +222,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final oldMeals = !previousMeals.isLoading && !previousMeals.hasError
         ? previousMeals.value ?? const <MealLog>[]
         : const <MealLog>[];
-    final monday = DateTime(day.year, day.month, day.day - day.weekday + 1);
-    final weekTotals = Map<String, NutritionTotals>.from(
-      ref.watch(_weekMacroTotalsProvider(monday)).value ?? const {},
-    );
-    if (totals != null && totals.kcal > 0) {
-      weekTotals[key] = totals;
-    }
+    final weekTotals = <String, NutritionTotals>{
+      if (totals != null && totals.kcal > 0) key: totals,
+      if (oldMeals.isNotEmpty)
+        localDateKey(previous): totalMealNutrition(oldMeals),
+    };
     return HomeDashboardPage(
       key: const ValueKey('dashboard-screen'),
       header: Row(
@@ -487,6 +467,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           sleepLoading: sleepState.isLoading,
           onOpenSteps: () => context.push('${AppRoutes.wellness}?tab=1'),
           onOpenSleep: () => context.push('${AppRoutes.wellness}?tab=3'),
+        ),
+        const SizedBox(height: 12),
+        HomeNutrientPanels(
+          totals: totals,
+          target: targetReady ? targetState.value : null,
+          targetStatus: targetState.isLoading
+              ? 'Đang tải mốc…'
+              : targetState.hasError
+              ? 'Chưa tải được mốc'
+              : null,
+          onEditTarget: targetReady
+              ? () => openNutritionTargetForm(
+                  context,
+                  ref,
+                  key == localDateKey(today) ? targetState.value : null,
+                )
+              : null,
         ),
         const SizedBox(height: 12),
         DetailsDisclosure(

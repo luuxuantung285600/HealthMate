@@ -663,18 +663,12 @@ void main() {
         );
         container.read(appRouterProvider).go(AppRoutes.chat);
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('chat-history')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Kiến thức chung từ AI'));
+        await tester.pumpAndSettle();
         final topic = find.byKey(const ValueKey('chat-topic-readingLabels'));
-        await tester.scrollUntilVisible(
-          topic,
-          150,
-          scrollable: find
-              .descendant(
-                of: find.byKey(const ValueKey('chat-messages')),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        await Scrollable.ensureVisible(tester.element(topic), alignment: 0.2);
+        await tester.ensureVisible(topic);
         await tester.pumpAndSettle();
         await tester.tap(topic);
         await tester.pumpAndSettle();
@@ -682,6 +676,12 @@ void main() {
         await tester.tap(find.text('Để sau'));
         await tester.pumpAndSettle();
         expect(ai.topics, isEmpty);
+        await tester.tap(find.byKey(const ValueKey('chat-history')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Kiến thức chung từ AI'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(topic);
+        await tester.pumpAndSettle();
         await tester.tap(topic);
         await tester.pumpAndSettle();
         final accept = find.byKey(const ValueKey('chat-accept-ai'));

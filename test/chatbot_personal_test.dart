@@ -476,7 +476,7 @@ void main() {
       );
       c.read(appRouterProvider).go(AppRoutes.chat);
       await t.pumpAndSettle();
-      expect(find.text('Hiểu nhật ký của bạn'), findsOneWidget);
+      expect(find.text('HealthMate AI'), findsOneWidget);
       expect(t.takeException(), isNull);
       if (const bool.fromEnvironment('HEALTHMATE_CAPTURE_CHAT')) {
         await t.runAsync(() async {

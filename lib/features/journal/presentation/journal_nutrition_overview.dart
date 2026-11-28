@@ -6,8 +6,6 @@ import 'package:intl/intl.dart';
 import '../../../core/utils/local_date_key.dart';
 import '../../../core/widgets/confirmed_save.dart';
 import '../../../shared/providers/local_clock_provider.dart';
-import '../../../core/theme/home_palette.dart';
-import '../../../core/theme/app_feature_visuals.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
 import '../../nutrition_targets/models/nutrition_target.dart';
@@ -15,83 +13,207 @@ import '../../nutrition_targets/providers/nutrition_target_providers.dart';
 import '../../nutrition_targets/presentation/nutrition_target_form.dart';
 import '../../wellness/providers/energy_providers.dart';
 
-class _DiaryProgressGrid extends StatelessWidget {
-  const _DiaryProgressGrid({required this.metrics});
-  final List<(String, double?, double?, IconData, Color)> metrics;
+/// Distinct semantic nutrition colors used across the Journal bar and timeline.
+abstract final class JournalMacroColors {
+  static Color energy(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFFA97DFF) : const Color(0xFF7C4DFF);
+  static Color protein(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFFF2645D) : const Color(0xFFE04848);
+  static Color carbs(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFF5294FF) : const Color(0xFF2D74EE);
+  static Color fat(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFFF5B433) : const Color(0xFFD98A00);
+  static Color fiber(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
+  static Color sugar(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFFF472B6) : const Color(0xFFDB2777);
+  static Color salt(Brightness b) =>
+      b == Brightness.dark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+}
+
+class _CompactDiaryMacroStrip extends StatefulWidget {
+  const _CompactDiaryMacroStrip({
+    required this.primaryMetrics,
+    required this.secondaryMetrics,
+    required this.onOpenDetails,
+  });
+
+  final List<(String, double?, double?, IconData, Color)> primaryMetrics;
+  final List<(String, double?, double?, IconData, Color)> secondaryMetrics;
+  final VoidCallback onOpenDetails;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(1);
-      final columns = scale > 1.7
-          ? 1
-          : constraints.maxWidth >= 260 && scale <= 1.1
-          ? 4
-          : 2;
-      String amount(double? value) =>
-          value == null ? '—' : NumberFormat('0.#', 'vi').format(value);
-      Widget metric((String, double?, double?, IconData, Color) entry) {
-        final (label, value, goal, icon, color) = entry;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(height: 6),
-            Text(
-              '${amount(value)} / ${amount(goal)}',
-              key: label == 'kcal'
-                  ? const ValueKey('nutrition-daily-totals')
-                  : ValueKey('journal-progress-$label'),
-              semanticsLabel:
-                  '${amount(value)} ${label == 'kcal' ? 'kcal' : 'g'} / ${amount(goal)} ${label == 'kcal' ? 'kcal' : 'g'}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            Text(
-              label == 'kcal' ? 'kcal' : '$label (g)',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-            const Spacer(),
-            const SizedBox(height: 8),
-            Semantics(
-              label: '$label ${amount(value)} trên mục tiêu ${amount(goal)}',
-              child: LinearProgressIndicator(
-                minHeight: 5,
-                borderRadius: BorderRadius.circular(8),
-                color: color,
-                value: value == null || goal == null || goal <= 0
-                    ? 0
-                    : (value / goal).clamp(0, 1),
-              ),
-            ),
-          ],
-        );
-      }
+  State<_CompactDiaryMacroStrip> createState() =>
+      _CompactDiaryMacroStripState();
+}
 
-      return Column(
+class _CompactDiaryMacroStripState extends State<_CompactDiaryMacroStrip> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final metrics = _page == 0
+        ? widget.primaryMetrics
+        : widget.secondaryMetrics;
+    final trackColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : const Color(0xFFE5E7EB);
+
+    return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v < -120 && _page == 0) setState(() => _page = 1);
+        if (v > 120 && _page == 1) setState(() => _page = 0);
+      },
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var start = 0; start < metrics.length; start += columns) ...[
-            if (start > 0) const SizedBox(height: 14),
-            IntrinsicHeight(
-              child: Row(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              final columns = scale > 1.7
+                  ? 1
+                  : (constraints.maxWidth >= 250 && scale <= 1.35)
+                  ? metrics.length
+                  : 2;
+              String amount(double? value) => value == null
+                  ? '—'
+                  : NumberFormat('#,##0.#', 'vi').format(value);
+              String semanticAmount(double? value) =>
+                  value == null ? '—' : NumberFormat('0.#', 'vi').format(value);
+
+              Widget cell((String, double?, double?, IconData, Color) entry) {
+                final (label, value, goal, icon, color) = entry;
+                final progress = value == null || goal == null || goal <= 0
+                    ? 0.0
+                    : (value / goal).clamp(0.0, 1.0);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, color: color, size: 15),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${amount(value)} / ${amount(goal)}',
+                              key: label == 'kcal'
+                                  ? const ValueKey('nutrition-daily-totals')
+                                  : ValueKey('journal-progress-$label'),
+                              semanticsLabel:
+                                  '${semanticAmount(value)} ${label == 'kcal' ? 'kcal' : 'g'} / ${semanticAmount(goal)} ${label == 'kcal' ? 'kcal' : 'g'}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Semantics(
+                      label:
+                          '$label ${amount(value)} trên mục tiêu ${amount(goal)}',
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          minHeight: 4.5,
+                          backgroundColor: trackColor,
+                          color: color,
+                          value: progress,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (
-                    var index = start;
-                    index < start + columns && index < metrics.length;
-                    index++
-                  ) ...[
-                    if (index > start) const SizedBox(width: 12),
-                    Expanded(child: metric(metrics[index])),
+                  for (var start = 0; start < metrics.length; start += columns) ...[
+                    if (start > 0) const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (
+                          var i = start;
+                          i < start + columns && i < metrics.length;
+                          i++
+                        ) ...[
+                          if (i > start) const SizedBox(width: 10),
+                          Expanded(child: cell(metrics[i])),
+                        ],
+                      ],
+                    ),
                   ],
                 ],
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const SizedBox(width: 36),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < 2; i++)
+                      GestureDetector(
+                        onTap: () => setState(() => _page = i),
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 4,
+                          ),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: _page == i ? 7 : 6,
+                            height: _page == i ? 7 : 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _page == i
+                                  ? JournalMacroColors.energy(theme.brightness)
+                                  : theme.colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.35),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              SizedBox(
+                width: 36,
+                height: 28,
+                child: IconButton(
+                  key: const ValueKey('journal-nutrition-details'),
+                  tooltip: 'Chi tiết dinh dưỡng',
+                  padding: EdgeInsets.zero,
+                  iconSize: 18,
+                  onPressed: widget.onOpenDetails,
+                  icon: Icon(
+                    AppIcons.ellipsis,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 /// The diary and its applicable target share one overview, with independent
@@ -150,126 +272,141 @@ class JournalNutritionOverview extends ConsumerWidget {
       ),
     ];
     if (compact) {
-      return Card(
+      final isDark = theme.brightness == Brightness.dark;
+      final b = theme.brightness;
+      return Container(
         key: const ValueKey('daily-summary'),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _DiaryProgressGrid(
-                      metrics: [
-                        (
-                          'kcal',
-                          totals?.kcal,
-                          budget?.kcalTarget,
-                          AppIcons.flame,
-                          AppFeatureVisual.nutrition.foreground(
-                            theme.brightness,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+        decoration: BoxDecoration(
+          color: isDark
+              ? const Color(0xFF171622)
+              : theme.colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: theme.colorScheme.outlineVariant.withValues(
+              alpha: isDark ? 0.28 : 0.45,
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CompactDiaryMacroStrip(
+              primaryMetrics: [
+                (
+                  'kcal',
+                  totals?.kcal,
+                  budget?.kcalTarget,
+                  AppIcons.flameFill,
+                  JournalMacroColors.energy(b),
+                ),
+                (
+                  'Đạm',
+                  totals?.proteinKnown == false ? null : totals?.proteinG,
+                  target?.proteinGTarget,
+                  AppIcons.zapFill,
+                  JournalMacroColors.protein(b),
+                ),
+                (
+                  'Carb',
+                  totals?.carbsKnown == false ? null : totals?.carbsG,
+                  target?.carbsGTarget,
+                  AppIcons.wheatFill,
+                  JournalMacroColors.carbs(b),
+                ),
+                (
+                  'Chất béo',
+                  totals?.fatKnown == false ? null : totals?.fatG,
+                  target?.fatGTarget,
+                  AppIcons.dropFill,
+                  JournalMacroColors.fat(b),
+                ),
+              ],
+              secondaryMetrics: [
+                (
+                  'Chất xơ',
+                  totals?.fiberKnown == true ? totals?.fiberG : null,
+                  target?.fiberGTarget,
+                  AppIcons.leaf,
+                  JournalMacroColors.fiber(b),
+                ),
+                (
+                  'Đường',
+                  totals?.totalSugarG,
+                  target?.sugarGLimit,
+                  AppIcons.sparklesFill,
+                  JournalMacroColors.sugar(b),
+                ),
+                (
+                  'Muối',
+                  totals?.saltEquivalentG,
+                  target?.saltGLimit,
+                  AppIcons.dropFill,
+                  JournalMacroColors.salt(b),
+                ),
+              ],
+              onOpenDetails: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                builder: (_) => AccountBoundDialog(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        JournalNutritionOverview(day: day, meals: meals),
+                        if (target != null)
+                          Text(
+                            'Mục tiêu áp dụng từ ${target.effectiveFromDateKey} · Bạn tự thiết lập',
                           ),
-                        ),
-                        (
-                          'Đạm',
-                          totals?.proteinKnown == false
-                              ? null
-                              : totals?.proteinG,
-                          target?.proteinGTarget,
-                          AppIcons.zap,
-                          HomePalette.macros(context).protein,
-                        ),
-                        (
-                          'Carb',
-                          totals?.carbsKnown == false ? null : totals?.carbsG,
-                          target?.carbsGTarget,
-                          AppIcons.wheat,
-                          HomePalette.macros(context).carb,
-                        ),
-                        (
-                          'Chất béo',
-                          totals?.fatKnown == false ? null : totals?.fatG,
-                          target?.fatGTarget,
-                          AppIcons.droplet,
-                          HomePalette.macros(context).fat,
-                        ),
                       ],
                     ),
                   ),
+                ),
+              ),
+            ),
+            if (meals.isLoading)
+              const Text('Đang tải nhật ký; chưa tính còn/vượt.'),
+            if (meals.hasError)
+              const Text('Chưa tải được nhật ký; chưa tính còn/vượt.'),
+            if (targetState.isLoading) const Text('Đang tải mục tiêu…'),
+            if (targetState.hasError)
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Chưa tải được mục tiêu. Tổng đã ghi vẫn được giữ.',
+                    ),
+                  ),
                   IconButton(
-                    key: const ValueKey('journal-nutrition-details'),
-                    tooltip: 'Chi tiết dinh dưỡng',
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      builder: (_) => AccountBoundDialog(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 12,
-                            children: [
-                              JournalNutritionOverview(day: day, meals: meals),
-                              if (target != null)
-                                Text(
-                                  'Mục tiêu áp dụng từ ${target.effectiveFromDateKey} · Bạn tự thiết lập',
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(AppIcons.ellipsis),
+                    key: const ValueKey('retry-journal-target'),
+                    tooltip: 'Thử tải lại mục tiêu',
+                    onPressed: () =>
+                        ref.invalidate(nutritionTargetProvider(key)),
+                    icon: const Icon(AppIcons.refreshCw),
                   ),
                 ],
               ),
-              if (meals.isLoading)
-                const Text('Đang tải nhật ký; chưa tính còn/vượt.'),
-              if (meals.hasError)
-                const Text('Chưa tải được nhật ký; chưa tính còn/vượt.'),
-              if (targetState.isLoading) const Text('Đang tải mục tiêu…'),
-              if (targetState.hasError)
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Chưa tải được mục tiêu. Tổng đã ghi vẫn được giữ.',
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('retry-journal-target'),
-                      tooltip: 'Thử tải lại mục tiêu',
-                      onPressed: () =>
-                          ref.invalidate(nutritionTargetProvider(key)),
-                      icon: const Icon(AppIcons.refreshCw),
-                    ),
-                  ],
-                ),
-              if (budgetState.hasError && target != null)
-                TextButton(
-                  onPressed: () => retryEnergyBudget(ref, key),
-                  child: const Text('Chưa tải đủ ngân sách · Thử lại'),
-                ),
-              if (budget?.hasUnappliedAdjustment == true)
-                Text(budget!.explanation),
-              if (budget != null && budget.adjustmentKcal > 0)
-                Text(
-                  'Gốc ${amount(target?.kcalTarget)} + vận động đã xác nhận ${amount(budget.adjustmentKcal)} kcal · ước tính',
-                ),
-              if (targetReady && target == null)
-                TextButton(
-                  key: ValueKey('edit-nutrition-target-$key'),
-                  onPressed: () => openNutritionTargetForm(context, ref, null),
-                  child: const Text('Chưa đặt mục tiêu'),
-                ),
-            ],
-          ),
+            if (budgetState.hasError && target != null)
+              TextButton(
+                onPressed: () => retryEnergyBudget(ref, key),
+                child: const Text('Chưa tải đủ ngân sách · Thử lại'),
+              ),
+            if (budget?.hasUnappliedAdjustment == true)
+              Text(budget!.explanation),
+            if (budget != null && budget.adjustmentKcal > 0)
+              Text(
+                'Gốc ${amount(target?.kcalTarget)} + vận động đã xác nhận ${amount(budget.adjustmentKcal)} kcal · ước tính',
+              ),
+            if (targetReady && target == null)
+              TextButton(
+                key: ValueKey('edit-nutrition-target-$key'),
+                onPressed: () => openNutritionTargetForm(context, ref, null),
+                child: const Text('Chưa đặt mục tiêu'),
+              ),
+          ],
         ),
       );
     }

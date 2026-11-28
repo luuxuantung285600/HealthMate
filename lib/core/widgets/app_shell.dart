@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/journal/providers/journal_date_provider.dart';
 import '../../features/journal/providers/journal_quick_action_provider.dart';
+import '../router/app_routes.dart';
 import '../theme/app_feature_visuals.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_spacing.dart';
@@ -64,17 +65,63 @@ class AppShell extends ConsumerWidget {
     );
   }
 
-  void _addMeal(WidgetRef ref) {
+  void _runJournalAction(WidgetRef ref, JournalQuickAction action) {
     final day = navigationShell.currentIndex <= 1
         ? ref.read(journalDateProvider)
         : DateTime.now();
     ref.read(journalDateProvider.notifier).select(day);
     navigationShell.goBranch(1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref
-          .read(journalQuickActionProvider.notifier)
-          .request(JournalQuickAction.addMeal);
+      ref.read(journalQuickActionProvider.notifier).request(action);
     });
+  }
+
+  void _openQuickAddSheet(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      showDragHandle: false,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => _QuickAddSheet(
+        onAddMeal: () {
+          Navigator.of(sheetContext).pop();
+          _runJournalAction(ref, JournalQuickAction.addMeal);
+        },
+        onScanBarcode: () {
+          Navigator.of(sheetContext).pop();
+          _runJournalAction(ref, JournalQuickAction.scanBarcode);
+        },
+        onScanPhoto: () {
+          Navigator.of(sheetContext).pop();
+          _runJournalAction(ref, JournalQuickAction.scanFood);
+        },
+        onAskAi: () {
+          Navigator.of(sheetContext).pop();
+          context.push(AppRoutes.chat);
+        },
+        onAddWater: () {
+          Navigator.of(sheetContext).pop();
+          _runJournalAction(ref, JournalQuickAction.addWater);
+        },
+        onRecipeSuggest: () {
+          Navigator.of(sheetContext).pop();
+          context.push(AppRoutes.chat);
+        },
+        onAddActivity: () {
+          Navigator.of(sheetContext).pop();
+          _runJournalAction(ref, JournalQuickAction.addActivity);
+        },
+        onWeight: () {
+          Navigator.of(sheetContext).pop();
+          context.push(AppRoutes.progress);
+        },
+        onCreateFood: () {
+          Navigator.of(sheetContext).pop();
+          context.push(AppRoutes.foodLibrary);
+        },
+      ),
+    );
   }
 
   @override
@@ -113,8 +160,8 @@ class AppShell extends ConsumerWidget {
                             FloatingActionButton.small(
                               key: const ValueKey('quick-add-menu'),
                               heroTag: 'quick-add-rail',
-                              tooltip: 'Thêm bữa ăn',
-                              onPressed: () => _addMeal(ref),
+                              tooltip: 'Thêm nhanh',
+                              onPressed: () => _openQuickAddSheet(context, ref),
                               child: const Icon(AppIcons.plus),
                             ),
                           ],
@@ -157,7 +204,7 @@ class AppShell extends ConsumerWidget {
                     currentBranch: currentBranch,
                     destinations: _visibleDestinations,
                     onSelect: _selectBranch,
-                    onQuickAdd: () => _addMeal(ref),
+                    onQuickAdd: () => _openQuickAddSheet(context, ref),
                   ),
           );
         },
@@ -590,4 +637,334 @@ class _LiquidGlassRimPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LiquidGlassRimPainter oldDelegate) =>
       oldDelegate.isDark != isDark;
+}
+
+class _QuickAddSheet extends StatelessWidget {
+  const _QuickAddSheet({
+    required this.onAddMeal,
+    required this.onScanBarcode,
+    required this.onScanPhoto,
+    required this.onAskAi,
+    required this.onAddWater,
+    required this.onRecipeSuggest,
+    required this.onAddActivity,
+    required this.onWeight,
+    required this.onCreateFood,
+  });
+
+  final VoidCallback onAddMeal;
+  final VoidCallback onScanBarcode;
+  final VoidCallback onScanPhoto;
+  final VoidCallback onAskAi;
+  final VoidCallback onAddWater;
+  final VoidCallback onRecipeSuggest;
+  final VoidCallback onAddActivity;
+  final VoidCallback onWeight;
+  final VoidCallback onCreateFood;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF171522) : Colors.white;
+    final cardBg = isDark ? const Color(0xFF232132) : const Color(0xFFF3F4F8);
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+              decoration: BoxDecoration(
+                color: sheetBg,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.14),
+                    blurRadius: 28,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Top 4 colorful quick tiles (matching reference)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _QuickAddColorTile(
+                          key: const ValueKey('quick-add-meal'),
+                          color: const Color(0xFFF8CE5B),
+                          icon: AppIcons.searchBold,
+                          label: 'Ghi lại\nbữa ăn',
+                          onTap: onAddMeal,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _QuickAddColorTile(
+                          key: const ValueKey('quick-add-barcode'),
+                          color: const Color(0xFF5C9AFF),
+                          icon: AppIcons.scanBarcodeBold,
+                          label: 'Quét mã\nvạch',
+                          onTap: onScanBarcode,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _QuickAddColorTile(
+                          key: const ValueKey('quick-add-photo'),
+                          color: const Color(0xFF66C46B),
+                          icon: AppIcons.sparklesFill,
+                          label: 'Nhận diện\nmón ăn',
+                          onTap: onScanPhoto,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _QuickAddColorTile(
+                          key: const ValueKey('quick-add-ai'),
+                          color: const Color(0xFFF18374),
+                          icon: AppIcons.botMessageSquare,
+                          label: 'Hỏi trợ lý\nAI',
+                          onTap: onAskAi,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  // 2-column action cards (without "Tạo công thức" & "Chỉ số sức khỏe")
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _QuickAddActionCard(
+                          key: const ValueKey('quick-add-water'),
+                          background: cardBg,
+                          icon: AppIcons.dropFill,
+                          iconColor: isDark
+                              ? const Color(0xFF60A5FA)
+                              : const Color(0xFF2563EB),
+                          label: 'Uống nước',
+                          onTap: onAddWater,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _QuickAddActionCard(
+                          key: const ValueKey('quick-add-recipe-suggest'),
+                          background: cardBg,
+                          icon: AppIcons.sparklesFill,
+                          iconColor: isDark
+                              ? const Color(0xFFA97DFF)
+                              : const Color(0xFF7C4DFF),
+                          label: 'Gợi ý công thức',
+                          badge: 'BETA',
+                          onTap: onRecipeSuggest,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _QuickAddActionCard(
+                          key: const ValueKey('quick-add-activity'),
+                          background: cardBg,
+                          icon: AppIcons.flameFill,
+                          iconColor: isDark
+                              ? const Color(0xFFFB923C)
+                              : const Color(0xFFEA580C),
+                          label: 'Ghi lại hoạt động',
+                          onTap: onAddActivity,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _QuickAddActionCard(
+                          key: const ValueKey('quick-add-weight'),
+                          background: cardBg,
+                          icon: AppIcons.scale,
+                          iconColor: isDark
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFF16A34A),
+                          label: 'Cân nặng',
+                          onTap: onWeight,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _QuickAddActionCard(
+                    key: const ValueKey('quick-add-create-food'),
+                    background: cardBg,
+                    icon: AppIcons.bowlFood,
+                    iconColor: isDark
+                        ? const Color(0xFFF5B433)
+                        : const Color(0xFFD98A00),
+                    label: 'Tạo thực phẩm',
+                    onTap: onCreateFood,
+                  ),
+                ],
+              ),
+            ),
+            // Centered circular close button
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Material(
+                color: const Color(0xFF9C72FF),
+                shape: const CircleBorder(),
+                elevation: 4,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('quick-add-close'),
+                  onTap: () => Navigator.of(context).pop(),
+                  child: const SizedBox(
+                    width: 54,
+                    height: 54,
+                    child: Icon(AppIcons.x, color: Colors.white, size: 24),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickAddColorTile extends StatelessWidget {
+  const _QuickAddColorTile({
+    required this.color,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 56,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, color: const Color(0xFF141418), size: 25),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickAddActionCard extends StatelessWidget {
+  const _QuickAddActionCard({
+    required this.background,
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.onTap,
+    this.badge,
+    super.key,
+  });
+
+  final Color background;
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String? badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          child: Row(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon, color: iconColor, size: 23),
+                  if (badge != null)
+                    Positioned(
+                      right: -12,
+                      top: -10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white : const Color(0xFF141418),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          badge!,
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? const Color(0xFF141418) : Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
