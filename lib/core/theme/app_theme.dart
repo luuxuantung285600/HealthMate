@@ -88,7 +88,17 @@ abstract final class AppTheme {
           onInverseSurface: isLight
               ? const Color(0xFFF5F5F5)
               : const Color(0xFF202020),
-          error: isLight ? const Color(0xFFBA2432) : const Color(0xFFFFAEB7),
+          error: isLight ? const Color(0xFF262626) : const Color(0xFFEEEEEE),
+          onError: isLight ? Colors.white : const Color(0xFF171717),
+          errorContainer: isLight
+              ? const Color(0xFFEAEAEA)
+              : const Color(0xFF292929),
+          onErrorContainer: isLight
+              ? const Color(0xFF262626)
+              : const Color(0xFFEEEEEE),
+          inversePrimary: isLight
+              ? const Color(0xFFEEEEEE)
+              : const Color(0xFF262626),
         );
     final base = ThemeData(
       useMaterial3: true,

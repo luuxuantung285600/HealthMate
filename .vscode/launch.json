@@ -5,6 +5,19 @@
     "version": "0.2.0",
     "configurations": [
         {
+            // Uses the device selected in VS Code's status bar.
+            // App Check generates a device-local debug token if none is supplied.
+            "name": "HealthMate App (Android)",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main.dart",
+            "flutterMode": "debug",
+            "toolArgs": [
+                "--dart-define-from-file=${workspaceFolder}/config/chat-api.json",
+                "--dart-define-from-file=${workspaceFolder}/config/admin-runtime.json"
+            ]
+        },
+        {
             "name": "HealthMate App (Web - Chrome)",
             "type": "dart",
             "request": "launch",
@@ -29,7 +42,7 @@
             ]
         },
         {
-            "name": "HealthMate App (Android)",
+            "name": "HealthMate App (Android - local App Check token)",
             "type": "dart",
             "request": "launch",
             "program": "lib/main.dart",

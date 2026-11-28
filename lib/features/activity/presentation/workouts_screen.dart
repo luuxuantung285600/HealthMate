@@ -1,3 +1,4 @@
+import '../../../core/config/managed_content.dart';
 import '../../../core/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../../../shared/providers/local_clock_provider.dart';
 import '../models/activity_log.dart';
 import '../models/guided_workout.dart';
 import '../providers/activity_providers.dart';
+import '../providers/managed_workout_providers.dart';
 import '../providers/workout_exercise_provider.dart';
 import 'exercise_gif_preview.dart';
 import 'movement_media_preview.dart';
@@ -56,7 +58,25 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final day = localDateKey(ref.watch(localClockProvider));
     final logs = ref.watch(activityLogsProvider(day));
-    final workouts = GuidedWorkouts.all.where(
+    final managed = ref.watch(managedWorkoutsProvider);
+    if (managed.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (managed.hasError) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Buổi tập')),
+        body: Center(
+          child: TextButton(
+            onPressed: () {
+              ref.invalidate(managedContentProvider('workout_programs'));
+              ref.invalidate(managedContentProvider('workout_movements'));
+            },
+            child: const Text('Chưa tải được buổi tập. Thử lại'),
+          ),
+        ),
+      );
+    }
+    final workouts = managed.requireValue.where(
       (w) => _filter == null || w.tag == _filter,
     );
     return Scaffold(
@@ -160,9 +180,7 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                 children: [
                   for (final filter in <String?>[
                     null,
-                    'Toàn thân',
-                    'Không bật nhảy',
-                    'Thân giữa',
+                    ...managed.requireValue.map((w) => w.tag).toSet(),
                   ])
                     ChoiceChip(
                       label: Text(filter ?? 'Tất cả'),
@@ -406,7 +424,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                     label: 'phút, gồm nghỉ',
                   ),
                   (value: '${workout.movements.length}', label: 'động tác'),
-                  (value: '${_pace.rounds}', label: 'vòng tập'),
+                  (value: '${_pace.roundsFor(workout)}', label: 'vòng tập'),
                 ],
               ),
               const SizedBox(height: 28),
@@ -424,7 +442,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                   for (final pace in WorkoutPace.values)
                     ChoiceChip(
                       key: ValueKey('workout-pace-${pace.name}'),
-                      label: Text(pace.label),
+                      label: Text(pace.labelFor(workout)),
                       selected: _pace == pace,
                       showCheckmark: false,
                       selectedColor: theme.colorScheme.onSurface,
@@ -443,7 +461,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                '${_pace.workSeconds} giây tập · ${_pace.restSeconds} giây nghỉ · 5 giây chuẩn bị. Không nghỉ sau lượt cuối.',
+                '${_pace.workFor(workout)} giây tập · ${_pace.restFor(workout)} giây nghỉ · 5 giây chuẩn bị. Không nghỉ sau lượt cuối.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   height: 1.5,
@@ -496,7 +514,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                 MovementInstructionTile(
                   movement: workout.movements[i],
                   number: i + 1,
-                  seconds: _pace.workSeconds,
+                  seconds: _pace.workFor(workout),
                 ),
             ],
           ),

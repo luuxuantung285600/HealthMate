@@ -16,6 +16,26 @@ globalThis.window={sessionStorage:{setItem:(k,v)=>sessionStore.set(k,v),getItem:
 globalThis.location={hostname:'127.0.0.1',protocol:'http:'};
 const {connect}=await import('../dist/firebase.mjs');
 const api=await connect({firebase:{apiKey:'demo-key',projectId:'demo-healthmate-admin',authDomain:'demo-healthmate-admin.firebaseapp.com'},emulators:{auth:'http://127.0.0.1:9098',firestoreHost:'127.0.0.1',firestorePort:8092}});
+
+test('imported API food remains editable with photo attribution and source evidence through actual Rules',async()=>{
+  const fs=require('node:fs');
+  const release=JSON.parse(fs.readFileSync(new URL('../../data/food_catalog/api-vietnam-2026-11-28.json',import.meta.url)));
+  assert.ok(release.foods.length>0);
+  for(const f of release.foods){
+    const payload=foodPayload({...f,alternateNames:f.alternateNames.join('\n'),photoMode:'custom','photo-url':f.photo.url,ingredientNames:''},f);
+    assert.equal(payload.kcalPer100g,f.kcalPer100g);assert.deepEqual(payload.photo,f.photo);assert.deepEqual(payload.nutritionEvidence,f.nutritionEvidence);
+  }
+  const {id:sourceId,...data}=release.foods[0],id='api-import-edit-qa';
+  await api.save('food_catalog',id,data,'Kiểm thử nhập API local',null);
+  const before=await api.foodById(id);
+  const edited=foodPayload({...before,name:before.name+' QA',kcalPer100g:before.kcalPer100g+1,alternateNames:before.alternateNames.join('\n'),photoMode:'custom','photo-url':before.photo.url,ingredientNames:'',dietaryClass:'preserve'},before);
+  await api.save('food_catalog',id,edited,'Chỉnh sửa bản sao local',entityVersion(before));
+  const after=await api.foodById(id);assert.equal(after.kcalPer100g,before.kcalPer100g+1);assert.deepEqual(after.photo,data.photo);assert.deepEqual(after.nutritionEvidence,data.nutritionEvidence);assert.equal(after.barcode,data.barcode);
+  await api.save('food_catalog',id,{isActive:false},'Ẩn API local',entityVersion(after));
+  const hidden=await api.foodById(id);assert.equal(hidden.isActive,false);
+  await api.save('food_catalog',id,{isActive:true},'Khôi phục API local',entityVersion(hidden));
+  assert.equal((await api.foodById(id)).isActive,true);
+});
 const fixtureRows=kind=>api.exportRange(kind,{idFrom:'!',idTo:'\uf8ff'});
 let currentUser;
 const authStop=api.authChanges(user=>currentUser=user);
@@ -39,6 +59,36 @@ test('production SDK loads one25-row cursor page, separate full fixture export a
   assert.ok(list.some(row=>row.id==='qa-item-057'));
   const accounts=await fixtureRows('user_directory');assert.ok(accounts.some(row=>row.id===currentUser.uid&&row.adminRole?.enabled));
   assert.equal((await api.counts()).length,4);
+});
+
+test('real admin SDK saves managed overrides with audits, conflict checks and live readback',async()=>{
+  const {managedDefaults,managedPayload}=await import('../dist/managed-content-model.mjs');
+  for(const [kind,defaults] of Object.entries(managedDefaults)){
+    const id=kind==='quest_templates'?'water':`sdk-${kind}`;
+    const source=kind==='quest_templates'?defaults.find(d=>d.id===id):defaults[0];
+    const payload=managedPayload(kind,source,id);
+    let latest,stopWatch;
+    const next=predicate=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{stopWatch?.();reject(Error('Managed readback timeout'));},12000);
+      stopWatch?.();stopWatch=api.watchManaged(kind,rows=>{
+        latest=rows.find(row=>row.id===id);if(latest&&predicate(latest)){clearTimeout(timer);resolve(latest);}
+      },error=>{if(!String(error.message).includes('Đang kết nối')){clearTimeout(timer);reject(error);}});
+    });
+    try{
+      const confirmation=next(()=>true);await api.save(kind,id,payload,'SDK managed create',null);const saved=await confirmation;
+      const field=kind==='quest_templates'?'title':'name';const change={[field]:'Nội dung SDK mới'};
+      const updated=next(row=>row[field]===change[field]);await api.save(kind,id,change,'SDK managed edit',entityVersion(saved));await updated;
+      await assert.rejects(api.save(kind,id,change,'Stale edit',entityVersion(saved)),/Dữ liệu đã được thay đổi/);
+      assert.ok(latest.lastAdminOperationId);assert.equal(latest.updatedBy,currentUser.uid);
+    }finally{stopWatch?.();}
+  }
+});
+
+test('real admin SDK retrieves catalog by ID; missing IDs remain null',async()=>{
+  const existing=(await api.listPage('food_catalog')).rows[0];
+  assert.equal((await api.foodById(existing.id)).name,existing.name);
+  assert.equal(await api.foodById('not-existing-sdk-food'),null);
+  await assert.rejects(api.foodById('bad/id'),/không hợp lệ/);
 });
 
 test('real SDK revenue timestamp cursor retains31 same-millisecond receipts across pages',async()=>{

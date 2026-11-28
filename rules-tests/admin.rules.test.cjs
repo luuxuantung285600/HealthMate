@@ -23,6 +23,38 @@ beforeEach(async () => {
 after(async()=>env.cleanup());
 const db = uid => env.authenticatedContext(uid,{email:`${uid}@example.com`,email_verified:true}).firestore();
 const food = () => ({name:'Cơm fixture',alternateNames:['cơm'],category:'Ngũ cốc',servingBasis:'per_100g',unit:'g',kcalPer100g:130,proteinGPer100g:2.69,carbsGPer100g:28.17,fatGPer100g:0.28,fiberGPer100g:null,sourceLabel:'USDA fixture',sourceUrl:'https://fdc.nal.usda.gov/',isEstimated:false,isActive:true,servingLabel:null,servingGrams:null});
+
+test('managed programs, movements and Quests require audited admin writes; verified users only read',async()=>{
+  const {managedDefaults}=await import('../admin-web/dist/managed-content-model.mjs');
+  for(const [kind,rows] of Object.entries(managedDefaults)){
+    const {id,...payload}=rows[0];
+    await assertFails(setDoc(doc(db('admin'),kind,id),payload));
+    await assertFails(mutation(db('alice'),kind,id,payload).commit());
+    await assertSucceeds(mutation(db('admin'),kind,id,payload).commit());
+    for(const uid of ['alice','bob'])await assertSucceeds(getDoc(doc(db(uid),kind,id)));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),kind,id)));
+    await assertFails(getDoc(doc(env.authenticatedContext('other',{email_verified:false}).firestore(),kind,id)));
+    const original=(await getDoc(doc(db('admin'),kind,id))).data();
+    const patch=kind==='quest_templates'?{title:'Nội dung mới'}:{isActive:false};
+    await assertSucceeds(mutation(db('admin'),kind,id,patch,{before:original,changes:[...Object.keys(patch),'updatedAt','lastAdminOperationId']}).commit());
+    await assertFails(deleteDoc(doc(db('admin'),kind,id)));
+  }
+});
+test('managed schema rejects unsafe steps, final movement IDs, oversized duration and disabled fallback',async()=>{
+  const {managedDefaults}=await import('../admin-web/dist/managed-content-model.mjs');
+  const p=managedDefaults.workout_programs[0],m=managedDefaults.workout_movements[0],q=managedDefaults.quest_templates[0];
+  const clean=({id,...data})=>data;
+  for(const patch of [{movementIds:[...Array(15).fill('squat'),'bad/id']},{movementIds:Array(16).fill('squat'),rounds:4,workSeconds:120,restSeconds:120},{rounds:0},{workSeconds:9},{extra:'no'}])await assertFails(mutation(db('admin'),'workout_programs','invalid',{...clean(p),...patch}).commit());
+  for(const patch of [{steps:['a','b','c','d','e',3]},{pose:'invalid'},{steps:['one']}])await assertFails(mutation(db('admin'),'workout_movements','invalid',{...clean(m),...patch}).commit());
+  await assertFails(mutation(db('admin'),'quest_templates','reflection',{...clean(q),isActive:false,stepTarget:1}).commit());
+  await assertFails(mutation(db('admin'),'quest_templates','water',{...clean(q),stepTarget:251}).commit());
+});
+test('catalog evidence and all 60 ingredients are validated; legacy metadata remains protected',async()=>{
+  const ingredients=Array.from({length:60},(_,i)=>`Thành phần ${i}`);
+  const payload={...food(),barcode:'4006381333931',ingredientNames:ingredients,ingredientsKnown:true,dietaryClass:'vegan',nutritionEvidence:{method:'label',basis:'100 g',note:'Nhãn sản phẩm admin đối chiếu.'}};
+  await assertSucceeds(mutation(db('admin'),'food_catalog','evidence',payload).commit());
+  for(const patch of [{ingredientNames:[...ingredients.slice(0,59),3]},{ingredientNames:[...ingredients,'61']},{ingredientsKnown:true,ingredientNames:[]},{dietaryClass:'animal'},{nutritionEvidence:{method:'fake',basis:'100 g',note:'x'}},{barcode:'abc'}])await assertFails(mutation(db('admin'),'food_catalog','invalid-evidence',{...payload,...patch}).commit());
+});
 let operation=0;
 const customPhoto=()=>({mode:'custom',url:'https://example.com/pho.webp',title:'Ảnh phở fixture',author:'Fixture owner',sourceUrl:'https://example.com/pho',license:'CC0',licenseUrl:'https://creativecommons.org/publicdomain/zero/1.0/'});
 function mutation(database,kind,id,payload,{before=null,auditPatch={},targetPatch={},changes=null}={}) {

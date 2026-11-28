@@ -23,6 +23,8 @@ class MfpCaloriesCard extends StatelessWidget {
     this.nutritionTotals,
     this.exerciseCalories,
     this.exerciseMinutes,
+    this.exerciseCaloriesPartial = false,
+    this.budgetAdjustmentKcal = 0,
     this.onViewReport,
     this.onViewActivity,
     this.onViewMeals,
@@ -36,6 +38,8 @@ class MfpCaloriesCard extends StatelessWidget {
   final NutritionTotals? nutritionTotals;
   final double? exerciseCalories;
   final int? exerciseMinutes;
+  final bool exerciseCaloriesPartial;
+  final double budgetAdjustmentKcal;
   final VoidCallback? onViewReport, onViewActivity, onViewMeals;
 
   @override
@@ -152,10 +156,10 @@ class MfpCaloriesCard extends StatelessWidget {
             spacing: 14,
             runSpacing: 8,
             children: [
-              for (final macro in const [
-                ('Đạm', ReferencePalette.protein),
-                ('Tinh bột', ReferencePalette.carb),
-                ('Chất béo', ReferencePalette.fat),
+              for (final macro in [
+                ('Đạm', ReferencePalette.macros(context).protein),
+                ('Tinh bột', ReferencePalette.macros(context).carb),
+                ('Chất béo', ReferencePalette.macros(context).fat),
               ])
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -232,7 +236,7 @@ class MfpCaloriesCard extends StatelessWidget {
                 _EnergyStat(
                   valueKey: const ValueKey('home-exercise-energy'),
                   value: exerciseCalories != null
-                      ? number.format(exerciseCalories)
+                      ? '${exerciseCaloriesPartial ? '≥ ' : ''}${number.format(exerciseCalories)}'
                       : exerciseMinutes != null
                       ? '${number.format(exerciseMinutes)} phút'
                       : '—',
@@ -240,7 +244,7 @@ class MfpCaloriesCard extends StatelessWidget {
                   icon: AppIcons.workout,
                   color: AppFeatureVisual.workout.foreground(theme.brightness),
                   semanticLabel: exerciseCalories != null
-                      ? 'Tập luyện ${number.format(exerciseCalories)} kcal vận động thêm ước tính, chỉ cộng vào mục tiêu khi đã xác nhận'
+                      ? 'Tập luyện ${exerciseCaloriesPartial ? 'ít nhất ' : ''}${number.format(exerciseCalories)} kcal vận động thêm ước tính, chỉ cộng vào mục tiêu khi đã xác nhận'
                       : exerciseMinutes != null
                       ? 'Tập luyện ${number.format(exerciseMinutes)} phút đã ghi, chưa đủ dữ liệu calo'
                       : 'Chưa tải được dữ liệu tập luyện',
@@ -265,6 +269,21 @@ class MfpCaloriesCard extends StatelessWidget {
           if (exerciseCalories != null && exerciseCalories! > 0)
             Text(
               'Calo vận động thêm là ước tính. Chỉ cộng vào calo còn lại khi bạn xác nhận ngoài mức thường ngày.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          if (exerciseCaloriesPartial)
+            const Text(
+              'Một số hoạt động chỉ có số phút. Calo tập đang hiển thị phần đã có ước tính.',
+              textAlign: TextAlign.center,
+            ),
+          if (consumed != null &&
+              validTarget &&
+              budgetAdjustmentKcal > 0 &&
+              budgetAdjustmentKcal.isFinite)
+            Text(
+              'Nạp ròng: ${number.format(consumed)} − ${number.format(budgetAdjustmentKcal)} = ${number.format(consumed! - budgetAdjustmentKcal)} kcal. Mục tiêu gốc: ${number.format(target! - budgetAdjustmentKcal)} kcal.',
+              key: const ValueKey('home-net-energy'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),

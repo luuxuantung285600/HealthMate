@@ -83,3 +83,18 @@ test('realtime row category and branding edits reclassify without stale cache', 
   row.brand='Brand';
   assert.deepEqual(groups(row),['seafood','packaged']);
 });
+
+
+test('the additions merge by ID and remain available in the same discovery groups as Flutter',()=>{
+ const additions=JSON.parse(read('assets/nutrition/catalog-additions-2026-11-19.json')).foods;
+ const merged=[...new Map([...foods,...additions].map(f=>[f.id,f])).values()];
+ assert.equal(additions.length,500);
+ assert.equal(merged.length,new Set([...foods,...additions].map(f=>f.id)).size);
+ const expected={all:11732,vietnameseDishes:107,fruits:419,vegetables:1277,meat:2759,seafood:486,eggsDairy:607,grainsLegumesNuts:1674,drinks:778,packaged:370};
+ for(const {id} of foodBrowseGroups) assert.equal(merged.filter(f=>allowsFoodBrowseGroup(f,id)).length,expected[id],id);
+ for(const f of additions) {
+   assert.ok(allowsFoodBrowseGroup(f,'all'));
+   if(f.sourceDetails.method==='recipe_estimate' && f.category==='Món ăn Việt') assert.ok(allowsFoodBrowseGroup(f,'vietnameseDishes'));
+   if(f.sourceDetails.method==='open_food_facts' && f.brand) assert.ok(allowsFoodBrowseGroup(f,'packaged'));
+ }
+});

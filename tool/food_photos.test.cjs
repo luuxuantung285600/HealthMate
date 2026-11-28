@@ -3,22 +3,31 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {createHash} = require('node:crypto');
 const {photos} = JSON.parse(fs.readFileSync('assets/food_photos/manifest.json','utf8'));
-const foods = JSON.parse(fs.readFileSync('data/food_catalog/photo-coverage-500.json','utf8')).foods;
+const historicalFoods = JSON.parse(fs.readFileSync('data/food_catalog/photo-coverage-500.json','utf8')).foods;
+const additions = JSON.parse(fs.readFileSync('assets/nutrition/catalog-additions-2026-11-19.json','utf8')).foods;
+const foods = [...historicalFoods,...additions];
+const addedSelections = new Map(JSON.parse(fs.readFileSync('data/food_catalog/additions-photo-selection.json','utf8')).selections.map(s=>[s.key,s]));
 const selection = JSON.parse(fs.readFileSync('data/food_catalog/full-photo-selection.json','utf8'));
 const packages = JSON.parse(fs.readFileSync('data/food_catalog/packaged.json','utf8')).foods;
 const release = JSON.parse(fs.readFileSync('data/food_catalog/photo-release.json','utf8'));
 const {validateRelease} = require('./publish_photo_visibility.cjs');
 
 test('every retained food has a reviewed image with matching identity, hash and source rights', () => {
-  assert.equal(validateRelease(release,foods,photos),true);
-  assert.equal(photos.length, release.visibleIds.length);
+  const historical = photos.filter(p=>release.scopeIds.includes(p.foodId));
+  assert.equal(validateRelease(release,historicalFoods,historical),true);
+  assert.equal(additions.length,500);
+  assert.equal(photos.length, release.visibleIds.length+500);
   assert.equal(new Set(photos.map(p => p.foodId)).size, photos.length);
-  assert.deepEqual(photos.map(p=>p.foodId).sort(),[...release.visibleIds].sort());
+  assert.deepEqual(photos.map(p=>p.foodId).sort(),[...release.visibleIds,...additions.map(f=>f.id)].sort());
   const byHash = new Map();
   for (const photo of photos) {
     const group=byHash.get(photo.sha256) || [];
     group.push(photo); byHash.set(photo.sha256,group);
-    if (photo.sourcePhotoKey) {
+    if (addedSelections.has(photo.foodId)) {
+      const s = addedSelections.get(photo.foodId);
+      assert.equal(s.visualReview,photo.visualReview);
+      assert.equal(s.kind==='off' ? 'off:'+s.barcode+':'+photo.sourcePhotoKey.split(':').at(-1) : 'flickr:'+s.photoId,photo.sourcePhotoKey);
+    } else if (photo.sourcePhotoKey) {
       assert.equal(selection.assignments[photo.foodId]?.source,photo.sourcePhotoKey);
       assert.equal(selection.assignments[photo.foodId]?.reviewNote,photo.visualReview);
       assert.ok(photo.visualReview.length>=12);
@@ -43,13 +52,15 @@ test('every retained food has a reviewed image with matching identity, hash and 
     if (photo.renderScale != null) {
       assert.ok(photo.renderScale > 0 && photo.renderScale <= 1, 'Never enlarge source pixels');
       assert.ok(Math.max(...photo.sourceCropPixels) * photo.renderScale <= 492.01);
-      assert.ok(Math.min(...photo.sourceCropPixels) >= (photo.barcode ? 300 : 200));
+      assert.ok(Math.min(...photo.sourceCropPixels) >= (photo.barcode && !addedSelections.has(photo.foodId) ? 300 : 200));
       assert.ok(Math.max(...photo.sourceCropPixels) >= (photo.barcode ? 400 : photo.sourcePhotoKey ? 480 : 512));
     } else assert.ok(photo.sourceCropPixels.every(n => n >= 512), 'Original reviewed photos retain their resolution');
     assert.ok(photo.cropNormalized.every(n => n >= 0 && n <= 1));
     if (photo.barcode) {
-      assert.equal(photo.foodId, 'hao-hao-tom-chua-cay-75g');
-      assert.equal(photo.barcode, '8934563138165');
+      if (!addedSelections.has(photo.foodId)) {
+        assert.equal(photo.foodId, 'hao-hao-tom-chua-cay-75g');
+        assert.equal(photo.barcode, '8934563138165');
+      } else assert.equal(photo.foodId, 'off-'+photo.barcode);
       assert.equal(photo.sourceUrl, 'https://world.openfoodfacts.org/product/' + photo.barcode);
       assert.match(photo.originalUrl, /^https:\/\/images\.openfoodfacts\.org\//);
       assert.equal(photo.license, 'CC BY-SA 3.0');

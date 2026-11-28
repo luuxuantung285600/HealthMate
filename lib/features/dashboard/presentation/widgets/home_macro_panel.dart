@@ -33,7 +33,7 @@ class _HomeMacroPanelState extends State<HomeMacroPanel> {
         widget.target?.proteinGTarget,
         4,
         AppIcons.protein,
-        HomePalette.protein,
+        HomePalette.macros(context).protein,
       ),
       (
         'Đường bột',
@@ -42,7 +42,7 @@ class _HomeMacroPanelState extends State<HomeMacroPanel> {
         widget.target?.carbsGTarget,
         4,
         AppIcons.carbs,
-        HomePalette.carbs,
+        HomePalette.macros(context).carb,
       ),
       (
         'Chất béo',
@@ -51,7 +51,7 @@ class _HomeMacroPanelState extends State<HomeMacroPanel> {
         widget.target?.fatGTarget,
         9,
         AppIcons.fat,
-        HomePalette.fat,
+        HomePalette.macros(context).fat,
       ),
     ];
     return Padding(

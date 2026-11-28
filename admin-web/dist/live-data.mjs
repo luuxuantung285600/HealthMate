@@ -33,6 +33,13 @@ export function createLiveData(db, session, {statisticsMode = 'server'} = {}) {
   }
   return {
     stopAll() { for (const stop of [...subscriptions]) stop(); },
+    watchManaged(kind,receive,error,options){
+      if(!['workout_programs','workout_movements','quest_templates'].includes(kind))throw Error('Nội dung không hợp lệ.');
+      return watch(options,error,({listen})=>listen(query(collection(db,kind),limit(201)),snapshot=>{
+        if(snapshot.size>200)throw Error('Nội dung vượt 200 mục; cần phân trang trước khi quản lý.');
+        receive(snapshot.docs.map(s=>({...s.data(),id:s.id})));
+      }));
+    },
     watchConfig: (receive,error,options) => watchDocument(['app_config','runtime'],receive,error,options),
     watchRegisteredAccounts: (receive,error,options) => watchDocument(['admin_statistics','accounts'],receive,error,options),
     watchExerciseLibrary(receive,error,options) {

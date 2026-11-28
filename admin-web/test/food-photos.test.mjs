@@ -31,8 +31,10 @@ test('all admin previews preserve the exact reviewed app photo and its credits',
   const {photos}=JSON.parse(fs.readFileSync(new URL('../../assets/food_photos/manifest.json',import.meta.url)));
   const scope=JSON.parse(fs.readFileSync(new URL('../../data/food_catalog/photo-coverage-500.json',import.meta.url))).foods;
   const release=JSON.parse(fs.readFileSync(new URL('../../data/food_catalog/photo-release.json',import.meta.url)));
-  assert.equal(photos.length,release.visibleIds.length);
-  assert.deepEqual(photos.map(p=>p.foodId).sort(),[...release.visibleIds].sort());
+  const historical = photos.filter(p=>release.scopeIds.includes(p.foodId));
+  assert.equal(historical.length,release.visibleIds.length);
+  assert.equal(photos.length, release.visibleIds.length+500);
+  assert.deepEqual(historical.map(p=>p.foodId).sort(),[...release.visibleIds].sort());
   assert.deepEqual([...release.visibleIds,...release.excluded.map(f=>f.id)].sort(),scope.map(f=>f.id).sort());
   assert.equal(Object.keys(bundledFoodPhotos).length,photos.length);
   for(const photo of photos){

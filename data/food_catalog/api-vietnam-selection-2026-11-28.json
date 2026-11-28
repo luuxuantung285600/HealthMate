@@ -1,0 +1,74 @@
+{
+  "version": "vietnam-api-20261128-v1",
+  "sourceRecordsChecked": 152,
+  "selections": [
+    {
+      "code": "3073781110685",
+      "name": "Phô mai viên Belcube vị truyền thống",
+      "category": "Sữa và chế phẩm",
+      "visualReview": {
+        "reviewedOn": "2026-11-28",
+        "reviewer": "Codex visual inspection of actual source photo",
+        "sourceUrl": "https://images.openfoodfacts.org/images/products/307/378/111/0685/front_en.29.400.jpg",
+        "sha256": "cab9cdcb4cee38221a5d08699c053ef8d15bcc7e6f2ebea59ac54f14ba3cf8a4",
+        "whiteBackground": true,
+        "noPeople": true,
+        "noObstruction": true,
+        "noWatermark": true,
+        "realProductPhoto": true,
+        "note": "Ảnh sản phẩm từ bản ghi nguồn; nền trắng, không tay/chân/mặt người, không vật khác che sản phẩm; không tạo hoặc sửa ảnh bằng AI."
+      }
+    },
+    {
+      "code": "8886467100086",
+      "name": "Snack khoai tây Pringles vị kem chua và hành",
+      "category": "Thực phẩm đóng gói",
+      "visualReview": {
+        "reviewedOn": "2026-11-28",
+        "reviewer": "Codex visual inspection of actual source photo",
+        "sourceUrl": "https://images.openfoodfacts.org/images/products/888/646/710/0086/front_vi.26.400.jpg",
+        "sha256": "53e37f3a1f75c0b7d3c398f57561b811b6365eb6b6a0a52cc9429a9e7e02b2f8",
+        "whiteBackground": true,
+        "noPeople": true,
+        "noObstruction": true,
+        "noWatermark": true,
+        "realProductPhoto": true,
+        "note": "Ảnh sản phẩm từ bản ghi nguồn; nền trắng, không tay/chân/mặt người, không vật khác che sản phẩm; không tạo hoặc sửa ảnh bằng AI."
+      }
+    },
+    {
+      "code": "8934563185152",
+      "name": "Mì Hảo Hảo vị kimchi",
+      "category": "Thực phẩm đóng gói",
+      "visualReview": {
+        "reviewedOn": "2026-11-28",
+        "reviewer": "Codex visual inspection of actual source photo",
+        "sourceUrl": "https://images.openfoodfacts.org/images/products/893/456/318/5152/front_en.4.400.jpg",
+        "sha256": "7b44dd0ab31e32c9f240f94bab135a744822850e362eb3c07ae0d2f8053f72f7",
+        "whiteBackground": true,
+        "noPeople": true,
+        "noObstruction": true,
+        "noWatermark": true,
+        "realProductPhoto": true,
+        "note": "Ảnh sản phẩm từ bản ghi nguồn; nền trắng, không tay/chân/mặt người, không vật khác che sản phẩm; không tạo hoặc sửa ảnh bằng AI."
+      }
+    },
+    {
+      "code": "8936221041763",
+      "name": "Mì Omachi vị sườn hầm ngũ quả",
+      "category": "Thực phẩm đóng gói",
+      "visualReview": {
+        "reviewedOn": "2026-11-28",
+        "reviewer": "Codex visual inspection of actual source photo",
+        "sourceUrl": "https://images.openfoodfacts.org/images/products/893/622/104/1763/front_vi.3.400.jpg",
+        "sha256": "9dae965e7091efa9a7c53c2ffecc4e35e5d4966b6cec9f9cab851d5362abcbd5",
+        "whiteBackground": true,
+        "noPeople": true,
+        "noObstruction": true,
+        "noWatermark": true,
+        "realProductPhoto": true,
+        "note": "Ảnh sản phẩm từ bản ghi nguồn; nền trắng, không tay/chân/mặt người, không vật khác che sản phẩm; không tạo hoặc sửa ảnh bằng AI."
+      }
+    }
+  ]
+}

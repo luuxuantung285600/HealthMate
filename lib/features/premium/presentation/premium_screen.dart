@@ -148,9 +148,9 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen> {
               ),
             ),
             if (membership.hasError || usage.hasError) ...[
-              const Text(
+              Text(
                 'Chưa tải được gói và số lượt. Kiểm tra mạng hoặc cấu hình Premium demo.',
-                style: TextStyle(color: Colors.red),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
               TextButton(
                 onPressed: () {
@@ -161,7 +161,10 @@ class _PremiumScreenState extends ConsumerState<PremiumScreen> {
               ),
             ],
             if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             const SizedBox(height: 16),
             FilledButton(
               key: const ValueKey('purchase-premium-demo'),

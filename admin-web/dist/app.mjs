@@ -1,7 +1,7 @@
 import { foodPayload, configPayload, text, validFoodId, entityVersion } from './validation.mjs';
 import {foodPhotoPreview,foodPhotoEditor,showRestorePhotoGuard,validateEditorPhoto,photoPayload} from './food-photos.mjs';
 import {catalogExtras,saltFromSodium} from './nutrition-values.mjs';
-import { filterRows, canControlAccount, exportRows, paginateRows, collectAdminRows } from './list-model.mjs';
+import { filterRows, canControlAccount, exportRows, paginateRows, paginationNumbers, collectAdminRows } from './list-model.mjs';
 import {foodBrowseGroups} from './food-browse-groups.mjs';
 import { downloadReport } from './report-download.mjs';
 import { revenuePage } from './play-revenue-page.mjs';
@@ -12,6 +12,8 @@ import {pageScope} from './server-paging.mjs';
 import {vietnamDateKey} from './revenue-model.mjs';
 import {createDraftGuard,routePage} from './draft-guard.mjs';
 import {workoutsPage} from './workouts-page.mjs';
+import {foodAssistantPage} from './food-assistant-page.mjs';
+import {managedContentPage} from './managed-content-page.mjs';
 const pageCleanups = new Set();
 function registerCleanup(stop){pageCleanups.add(stop);}
 function disposePage(){for(const stop of pageCleanups)stop();pageCleanups.clear();}
@@ -128,6 +130,9 @@ async function openPage(key,{force=false,history='push'}={}) {
   if (api.emulator) main.append(h('p',{class:'notice local'},'Bạn đang thao tác trên dữ liệu kiểm thử local. Các thay đổi không tác động ứng dụng production.'));
   const content = h('div',{id:'page-content'}); main.append(content);
   if (key === 'overview') return overview(content);
+  const pageToken=pageGeneration;
+  if(key==='food_assistant')return foodAssistantPage({host:content,api,h,button,isCurrent:()=>safeCurrent(g)&&pageGeneration===pageToken,onDispose:registerCleanup,onDraft:({existing,draft})=>editFood(existing??null,{draft})});
+  if(key==='managed_content')return managedContentPage({host:content,api,h,button,openEditor,field,checkbox,values,isCurrent:()=>safeCurrent(g)&&pageGeneration===pageToken,onDispose:registerCleanup});
   if (key === 'workouts') {
     const g=generation,p=pageGeneration;
     return workoutsPage({host:content,api,h,button,onDispose:registerCleanup,openEditor,field,checkbox,values,isCurrent:()=>safeCurrent(g)&&pageGeneration===p});
@@ -264,7 +269,26 @@ function renderRows() {
   const panel = h('section',{class:'panel'},h('div',{class:'table-wrap'},table));
   if (!filtered.length) panel.append(h('p',{class:'empty'},rows.length?(foodList?'Không có món phù hợp. Hãy đổi từ khóa, nhóm hoặc trạng thái.':'Không có kết quả trong trang này. Đổi bộ lọc hoặc chuyển trang.'):pageNumber>1?'Đã hết dữ liệu trong lần tải này.':'Chưa có dữ liệu từ máy chủ.'));
   const go=n=>{if(foodList){pageNumber=n;renderRows();}else loadPage({page:n});};
-  panel.append(h('div',{class:'table-foot'},h('span',{},foodList?`Trang ${pageNumber}/${page.pages} · ${page.rows.length}/${filtered.length} món phù hợp`:`Trang ${pageNumber} · ${filtered.length}/${rows.length} mục trên trang`),h('div',{class:'pagination'},h('button',{type:'button',class:'button secondary',disabled:pageNumber===1,onClick:()=>foodList?go(1):loadPage({reset:true})},'Đầu'),h('button',{type:'button',class:'button secondary',disabled:pageNumber===1,onClick:()=>go(pageNumber-1)},'Trước'),h('button',{type:'button',class:'button secondary',disabled:foodList?pageNumber>=page.pages:!hasMore,onClick:()=>go(pageNumber+1)},'Sau'))));
+  const navigation=h('nav',{class:`pagination${foodList?' food-pagination':''}`,'aria-label':foodList?'Phân trang thực phẩm':'Phân trang danh sách'},h('button',{type:'button',class:'button secondary',disabled:pageNumber===1,onClick:()=>foodList?go(1):loadPage({reset:true})},'Đầu'),h('button',{type:'button',class:'button secondary',disabled:pageNumber===1,onClick:()=>go(pageNumber-1)},'Trước'));
+  if(foodList){
+    let previous=0;
+    for(const n of paginationNumbers(pageNumber,page.pages)){
+      if(previous&&n>previous+1)navigation.append(h('span',{'aria-hidden':'true'},'…'));
+      navigation.append(h('button',{type:'button',class:`button ${n===pageNumber?'':'secondary'}`,'aria-label':`Đến trang ${n}`,...(n===pageNumber?{'aria-current':'page'}:{}),onClick:()=>go(n)},String(n)));
+      previous=n;
+    }
+  }
+  navigation.append(h('button',{type:'button',class:'button secondary',disabled:foodList?pageNumber>=page.pages:!hasMore,onClick:()=>go(pageNumber+1)},'Sau'));
+  const foot=h('div',{class:'table-foot'},h('span',{},foodList?`Trang ${pageNumber}/${page.pages} · ${page.rows.length}/${filtered.length} món phù hợp`:`Trang ${pageNumber} · ${filtered.length}/${rows.length} mục trên trang`),navigation);
+  if(foodList){
+    navigation.append(h('button',{type:'button',class:'button secondary',disabled:pageNumber>=page.pages,onClick:()=>go(page.pages)},'Cuối'));
+    const error=h('span',{class:'error',role:'status'});
+    const input=h('input',{id:'food-page-number',type:'number',min:1,max:page.pages,step:1,value:pageNumber,inputmode:'numeric','aria-label':'Số trang thực phẩm'});
+    const jump=()=>{const raw=input.value.trim(),n=Number(raw);if(!raw||!Number.isInteger(n)||n<1||n>page.pages){error.textContent=`Nhập số trang từ 1 đến ${page.pages}.`;input.setAttribute('aria-invalid','true');return;}go(n);};
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();jump();}});
+    foot.append(h('div',{class:'food-page-jump'},h('label',{for:'food-page-number'},'Đến trang'),input,h('button',{type:'button',class:'button secondary',onClick:jump},'Đi đến trang'),error));
+  }
+  panel.append(foot);
   host.replaceChildren(panel);
 }
 function currentRows(){return filterRows(rows,currentPage,{search:filter,category:categoryFilter,status:statusFilter,role:roleFilter,browseGroup:browseGroupFilter});}
@@ -326,6 +350,9 @@ function viewFood(row){openEditor('Chi tiết món ăn',[
   h('p',{},`Trên 100 g: ${row.kcalPer100g} kcal · Đạm ${row.proteinGPer100g} g · Carb ${row.carbsGPer100g} g · Béo ${row.fatGPer100g} g · Xơ ${row.fiberGPer100g??'Chưa có dữ liệu'}`),
   h('p',{},`Đường tổng: ${catalogExtras(row).sugar==null?'Chưa có dữ liệu':`${catalogExtras(row).sugar} g`} · Natri: ${catalogExtras(row).sodium==null?'Chưa có dữ liệu':`${catalogExtras(row).sodium} mg`} · Muối quy đổi: ${saltFromSodium(catalogExtras(row).sodium)==null?'Chưa có dữ liệu':`${saltFromSodium(catalogExtras(row).sodium).toLocaleString('vi-VN',{maximumFractionDigits:3})} g`} / 100 g`),
   h('p',{},`Nguồn: ${row.sourceLabel}`),h('p',{},...String(row.sourceUrl??'').split(/(?<=[/._-])/).flatMap(part=>[part,h('wbr')])),h('p',{},`Tên tương đương: ${(row.alternateNames??[]).join(', ')||'—'}`),
+  ...(row.barcode?[h('p',{},`Mã vạch: ${row.barcode}`)]:[]),
+  ...(row.servingGrams?[h('p',{},`Khẩu phần: ${row.servingLabel || 'Tham khảo'} · ${row.servingGrams} g`)]:[]),
+  ...(row.nutritionEvidence?[h('details',{open:true},h('summary',{},'Nguồn và căn cứ dinh dưỡng'),h('p',{},row.nutritionEvidence.basis),h('p',{},row.nutritionEvidence.note))]:[]),
   h('p',{},`Cập nhật: ${date(row.updatedAt)}`),
 ]);}
 function viewAccount(row){openEditor('Chi tiết tài khoản',[
@@ -347,16 +374,16 @@ function editFoodPhoto(row) {
     await api.save('food_catalog',row.id,{photo},'Cập nhật ảnh món ăn',version(row));
   },{reason:false});
 }
-function editFood(row=null,{photoFocus=false}={}) {
+function editFood(row=null,{photoFocus=false,draft=null}={}) {
   if(photoFocus&&row)return editFoodPhoto(row);
-  const data=row??{isActive:true,isEstimated:true};
+  const data=row??draft??{isActive:true,isEstimated:true};
   const extras=catalogExtras(data);
   const sodium=field('sodiumMgPer100g','Natri (mg/100 g)',extras.sodium,{type:'number',optional:true,hint:'Nhập theo nguồn; 1 g muối tương đương khoảng 400 mg natri.'});
   const salt=h('output',{'aria-live':'polite'});
   const showSalt=()=>{const value=sodium.querySelector('input').value.trim();const n=Number(value.replace(',','.'));salt.textContent=value!==''&&Number.isFinite(n)&&n>=0&&n<=100000?`Muối quy đổi: ${(n*2.5/1000).toLocaleString('vi-VN',{maximumFractionDigits:3})} g / 100 g`:'Muối quy đổi: chưa có dữ liệu';};
   sodium.querySelector('input').addEventListener('input',showSalt);showSalt();
   openEditor(row?'Chỉnh sửa món ăn':'Thêm món ăn',[
-    field('id','Mã món',row?.id??'',{readonly:Boolean(row),hint:'Chữ thường, số và dấu gạch ngang. Mã không đổi sau khi tạo.'}),
+    field('id','Mã món',row?.id??draft?.id??'',{readonly:Boolean(row),hint:'Chữ thường, số và dấu gạch ngang. Mã không đổi sau khi tạo.'}),
     field('name','Tên món',data.name),
     foodPhotoEditor(h,field,data),
     h('div',{class:'field-row'},field('category','Nhóm món',data.category),field('alternateNames','Tên tương đương',(data.alternateNames??[]).join('\n'),{type:'textarea',max:808,optional:true,hint:'Mỗi tên một dòng, tối đa 8 tên.'})),
@@ -364,6 +391,12 @@ function editFood(row=null,{photoFocus=false}={}) {
     h('div',{class:'field-row nutrients'},...['kcalPer100g','proteinGPer100g','carbsGPer100g','fatGPer100g','fiberGPer100g'].map((key,i)=>field(key,['Năng lượng (kcal)','Đạm (g)','Carbohydrate (g)','Chất béo (g)','Chất xơ (g)'][i],data[key],{type:'number',optional:key==='fiberGPer100g'}))),
     h('div',{class:'field-row'},field('sugarGPer100g','Đường tổng (g/100 g)',extras.sugar,{type:'number',optional:true}),sodium),
     salt,h('p',{class:'muted'},'Để trống khi nguồn không có đường, natri hoặc chất xơ; chỉ nhập 0 khi nguồn xác nhận bằng 0. Muối quy đổi từ natri, không chỉ là lượng muối thêm.'),
+    h('details',{},h('summary',{},'Vi chất và thành phần (chỉ nhập khi có nguồn)'),
+      ...[['saturatedFat','Béo bão hòa (g)'],['potassium','Kali (mg)'],['calcium','Canxi (mg)'],['iron','Sắt (mg)'],['vitaminC','Vitamin C (mg)'],['cholesterol','Cholesterol (mg)']].map(([key,label])=>field(`extra-${key}`,`${label} / 100 g`,extras[key],{type:'number',optional:true})),
+      field('barcode','Mã vạch',data.barcode,{optional:true,max:14}),
+      h('label',{class:'field'},'Phân loại theo thành phần đã kiểm chứng',h('select',{name:'dietaryClass'},...Object.entries({preserve:'Giữ theo dữ liệu nguồn',unknown:'Chưa rõ',vegan:'Thuần thực vật',vegetarian:'Chay có trứng/sữa',nonVegetarian:'Có thành phần động vật'}).map(([value,label])=>h('option',{value,selected:value===(data.dietaryClass??'preserve')},label)))),
+      field('ingredientNames','Thành phần: mỗi dòng một mục',(data.ingredientNames??[]).join('\n'),{type:'textarea',max:6059,optional:true}),checkbox('ingredientsKnown','Đã đối chiếu danh sách thành phần',data.ingredientsKnown===true)),
+    ...(data.nutritionEvidence?[h('details',{},h('summary',{},'Nguồn và căn cứ dinh dưỡng'),h('p',{},data.nutritionEvidence.basis),h('p',{},data.nutritionEvidence.note))]:[]),
     field('sourceLabel','Tên nguồn dinh dưỡng',data.sourceLabel,{max:160}),field('sourceUrl','Đường dẫn nguồn dinh dưỡng (HTTPS)',data.sourceUrl,{max:500,hint:'Link trang cung cấp số liệu dinh dưỡng. Để đổi ảnh, dùng phần ảnh món ăn phía trên.'}),
     h('div',{class:'field-row'},field('servingLabel','Tên khẩu phần',data.servingLabel,{max:60,optional:true}),field('servingGrams','Gram / khẩu phần',data.servingGrams,{type:'number',optional:true})),
     checkbox('isEstimated','Dữ liệu ước tính',data.isEstimated!==false),checkbox('isActive','Hiển thị trong danh mục app',data.isActive!==false,'Ẩn món không xóa hoặc thay đổi snapshot trong nhật ký đã ghi.')

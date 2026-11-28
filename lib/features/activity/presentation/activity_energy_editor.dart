@@ -18,6 +18,7 @@ class ActivityEnergyEditor extends ConsumerStatefulWidget {
     required this.durationSeconds,
     this.initial,
     this.guided = false,
+    this.previewOnly = false,
     this.enabled = true,
     this.onChanged,
     super.key,
@@ -26,7 +27,7 @@ class ActivityEnergyEditor extends ConsumerStatefulWidget {
   final DateTime performedAt;
   final int durationSeconds;
   final ActivityEnergyEstimate? initial;
-  final bool guided, enabled;
+  final bool guided, enabled, previewOnly;
   final VoidCallback? onChanged;
   @override
   ConsumerState<ActivityEnergyEditor> createState() =>
@@ -191,7 +192,7 @@ class ActivityEnergyEditorState extends ConsumerState<ActivityEnergyEditor> {
             const Text(
               'Đang giữ ước tính đã lưu. Chọn lại cách tập để tính bằng hồ sơ hiện tại.',
             ),
-          if (target.value != null)
+          if (!widget.previewOnly && target.value != null)
             CheckboxListTile(
               key: const ValueKey('activity-include-budget'),
               contentPadding: EdgeInsets.zero,
@@ -206,12 +207,12 @@ class ActivityEnergyEditorState extends ConsumerState<ActivityEnergyEditor> {
                       widget.onChanged?.call();
                     }
                   : null,
-              title: const Text('Cộng phần vận động thêm vào calo còn lại'),
+              title: const Text('Trừ calo tập khi tính lượng nạp ròng'),
               subtitle: const Text(
                 'Tôi xác nhận buổi này chưa nằm trong mức hoạt động thường ngày dùng để đặt mục tiêu ăn. Không cộng đồng thời điều chỉnh bước chân.',
               ),
             )
-          else
+          else if (!widget.previewOnly)
             const Text(
               'Cần mục tiêu dinh dưỡng để cộng calo vận động vào calo còn lại.',
             ),
@@ -227,6 +228,8 @@ class ActivityEnergyEditorState extends ConsumerState<ActivityEnergyEditor> {
                 ? 'Bộ MET này dành cho tuổi 19–59; app chưa quy đổi calo cho độ tuổi của bạn.'
                 : weight.value?.isEmpty != false
                 ? 'Chưa có cân nặng được ghi trước thời điểm vận động. Hãy bổ sung trong hồ sơ.'
+                : _code != null && widget.durationSeconds < 60
+                ? 'Đang ghi nhận thời gian thực tập. Ước tính calo sẽ hiện khi đủ 1 phút vận động.'
                 : 'Chọn cách tập phù hợp để xem ước tính. Không chọn nếu không khớp hoạt động thực tế.',
           ),
         if (profile.hasError || weight.hasError)

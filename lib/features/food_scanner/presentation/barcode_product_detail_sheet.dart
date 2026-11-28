@@ -272,17 +272,17 @@ class _BarcodeProductDetailSheetState extends State<BarcodeProductDetailSheet> {
                     nutrition.proteinG,
                     nutrition.proteinKnown,
                   ),
-                  color: ReferencePalette.protein,
+                  color: ReferencePalette.macros(context).protein,
                 ),
                 _NutritionRow(
                   label: 'Carbs',
                   value: macroAmount(nutrition.carbsG, nutrition.carbsKnown),
-                  color: ReferencePalette.carb,
+                  color: ReferencePalette.macros(context).carb,
                 ),
                 _NutritionRow(
                   label: 'Chất béo',
                   value: macroAmount(nutrition.fatG, nutrition.fatKnown),
-                  color: ReferencePalette.fat,
+                  color: ReferencePalette.macros(context).fat,
                 ),
                 _NutritionRow(
                   label: 'Chất xơ',

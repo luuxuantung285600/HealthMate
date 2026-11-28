@@ -1,5 +1,6 @@
 import '../../../core/theme/app_icons.dart';
 import 'package:flutter/material.dart';
+import '../../../core/config/managed_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -149,6 +150,7 @@ class QuestScreen extends ConsumerWidget {
                 '${setup.error is GoalFailure ? '\n${(setup.error as GoalFailure).message}' : ''}',
             onRetry: () {
               retrySources();
+              ref.invalidate(managedContentProvider('quest_templates'));
               ref.invalidate(dailyQuestProvider(key));
               ref.invalidate(questSetupProvider(today));
             },

@@ -17,9 +17,27 @@ class FoodNutritionPanel extends StatelessWidget {
     final energy = value.proteinG * 4 + value.carbsG * 4 + value.fatG * 9;
     final known = value.hasCompleteMacros && energy.isFinite && energy > 0;
     final macros = [
-      ('Chất đạm', value.proteinG, value.proteinKnown, 4, HomePalette.protein),
-      ('Đường bột', value.carbsG, value.carbsKnown, 4, HomePalette.carbs),
-      ('Chất béo', value.fatG, value.fatKnown, 9, HomePalette.fat),
+      (
+        'Chất đạm',
+        value.proteinG,
+        value.proteinKnown,
+        4,
+        HomePalette.macros(context).protein,
+      ),
+      (
+        'Đường bột',
+        value.carbsG,
+        value.carbsKnown,
+        4,
+        HomePalette.macros(context).carb,
+      ),
+      (
+        'Chất béo',
+        value.fatG,
+        value.fatKnown,
+        9,
+        HomePalette.macros(context).fat,
+      ),
     ];
     final shares = [for (final m in macros) known ? m.$2 * m.$4 / energy : 0.0];
     final ring = Semantics(
@@ -32,6 +50,7 @@ class FoodNutritionPanel extends StatelessWidget {
             painter: _MacroRing(
               shares,
               theme.colorScheme.surfaceContainerHighest,
+              HomePalette.macros(context).colors,
             ),
             child: Center(
               child: Column(
@@ -72,9 +91,7 @@ class FoodNutritionPanel extends StatelessWidget {
                     child: Text(
                       known ? '${(shares[entry.$1] * 100).round()}%' : '—',
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.brightness == Brightness.dark
-                            ? entry.$2.$5
-                            : Color.lerp(entry.$2.$5, Colors.black, .4),
+                        color: theme.colorScheme.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -118,9 +135,10 @@ class FoodNutritionPanel extends StatelessWidget {
 }
 
 class _MacroRing extends CustomPainter {
-  _MacroRing(this.shares, this.track);
+  _MacroRing(this.shares, this.track, this.colors);
   final List<double> shares;
   final Color track;
+  final List<Color> colors;
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromLTWH(5, 5, size.width - 10, size.height - 10);
@@ -129,7 +147,6 @@ class _MacroRing extends CustomPainter {
       ..strokeWidth = 7;
     canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = track);
     var start = -math.pi / 2;
-    const colors = [HomePalette.protein, HomePalette.carbs, HomePalette.fat];
     for (var i = 0; i < shares.length; i++) {
       final sweep = shares[i] * math.pi * 2;
       if (sweep > 0) {
@@ -142,6 +159,10 @@ class _MacroRing extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MacroRing oldDelegate) =>
       oldDelegate.track != track ||
+      List.generate(
+        3,
+        (i) => oldDelegate.colors[i] != colors[i],
+      ).any((v) => v) ||
       List.generate(3, (i) => oldDelegate.shares[i] != shares[i]).any((v) => v);
 }
 

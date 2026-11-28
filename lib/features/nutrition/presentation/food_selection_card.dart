@@ -62,21 +62,21 @@ class FoodSelectionCard extends ConsumerWidget {
               value.proteinG,
               value.proteinKnown,
               AppIcons.protein,
-              ReferencePalette.protein,
+              ReferencePalette.macros(context).protein,
             ),
             (
               'Đường bột',
               value.carbsG,
               value.carbsKnown,
               AppIcons.carbs,
-              ReferencePalette.carb,
+              ReferencePalette.macros(context).carb,
             ),
             (
               'Chất béo',
               value.fatG,
               value.fatKnown,
               AppIcons.fat,
-              ReferencePalette.fat,
+              ReferencePalette.macros(context).fat,
             ),
           ];
     return Padding(

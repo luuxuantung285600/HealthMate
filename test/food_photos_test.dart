@@ -85,6 +85,14 @@ void main() {
               ).readAsStringSync(),
             )
             as Map;
+    final additions =
+        jsonDecode(
+              File(
+                'assets/nutrition/catalog-additions-2026-11-19.json',
+              ).readAsStringSync(),
+            )
+            as Map;
+    (scope['foods'] as List).addAll(additions['foods'] as List);
     final ids = (scope['foods'] as List).map((f) => f['id']).toSet();
     scopedNames = {
       for (final row in scope['foods'] as List)
@@ -108,7 +116,10 @@ void main() {
               File('data/food_catalog/photo-release.json').readAsStringSync(),
             )
             as Map;
-    visibleIds = (release['visibleIds'] as List).cast<String>().toSet();
+    visibleIds = {
+      ...(release['visibleIds'] as List).cast<String>(),
+      for (final row in additions['foods'] as List) row['id'] as String,
+    };
     final font = FontLoader('Public Sans');
     for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
       font.addFont(

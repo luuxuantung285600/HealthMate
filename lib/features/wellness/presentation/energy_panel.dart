@@ -62,12 +62,21 @@ class EnergyBudgetCard extends ConsumerWidget {
                           'Mục tiêu gốc: ${energyNumber(b.baseTarget.kcalTarget)} kcal',
                         ),
                         Text(
-                          'Vận động đã xác nhận: +${energyNumber(b.adjustmentKcal)} kcal (ước tính)',
+                          'Vận động đã xác nhận để trừ: ${energyNumber(b.adjustmentKcal)} kcal (ước tính)',
                         ),
+                        if (b.stepAdjustmentKcal > 0)
+                          Text(
+                            'Bước chân đã trừ hôm nay: ${energyNumber(b.stepAdjustmentKcal)} kcal',
+                            key: const ValueKey('steps-applied-kcal'),
+                          ),
                         Text('Ngân sách: ${energyNumber(b.kcalTarget)} kcal'),
                         if (recorded != null) ...[
                           Text(
                             'Đã ghi: ${energyNumber(totalMealNutrition(recorded).kcal)} kcal',
+                          ),
+                          Text(
+                            'Nạp ròng: ${energyNumber(totalMealNutrition(recorded).kcal)} − ${energyNumber(b.adjustmentKcal)} = ${energyNumber(totalMealNutrition(recorded).kcal - b.adjustmentKcal)} kcal',
+                            key: const ValueKey('wellness-net-energy'),
                           ),
                           Text(
                             '${b.remaining(totalMealNutrition(recorded).kcal) >= 0 ? 'Còn theo nhật ký' : 'Vượt ngân sách'}: ${energyNumber(b.remaining(totalMealNutrition(recorded).kcal).abs())} kcal',
@@ -279,6 +288,9 @@ class StepEnergyCard extends ConsumerWidget {
               'Bước chân và calo ước tính',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            const Text(
+              'Kcal bước chân chỉ được trừ vào nạp ròng sau khi bạn bấm và xác nhận. Bước tăng thêm không tự thay đổi khoản đã trừ.',
+            ),
             if (prefs.isLoading || metrics.isLoading)
               const LinearProgressIndicator(),
             if (prefs.hasError || metrics.hasError)
@@ -378,8 +390,8 @@ class StepEnergyCard extends ConsumerWidget {
                 },
                 child: Text(
                   adjustment.value == null
-                      ? 'Xác nhận cộng vào ngân sách hôm nay'
-                      : 'Xác nhận lại điều chỉnh hôm nay',
+                      ? 'Trừ kcal bước chân vào nạp ròng'
+                      : 'Cập nhật kcal bước chân đã trừ',
                 ),
               ),
             if (!adjustment.isLoading &&
@@ -407,7 +419,7 @@ class StepEnergyCard extends ConsumerWidget {
                     }
                   }
                 },
-                child: const Text('Bỏ điều chỉnh hôm nay'),
+                child: const Text('Bỏ trừ kcal bước chân hôm nay'),
               ),
             EnergyBudgetCard(day: today),
           ],
@@ -447,13 +459,16 @@ class _StepAdjustmentDialogState extends State<StepAdjustmentDialog>
   @override
   Widget build(BuildContext context) => guardSave(
     AlertDialog(
-      title: const Text('Điều chỉnh cho hôm nay'),
+      title: const Text('Trừ kcal bước chân'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Tối đa phần vượt mức bước đã tính sẵn: ${energyNumber(widget.maximum)} kcal ước tính. Bạn có thể chọn ít hơn; không sửa mục tiêu gốc hoặc macro.',
+              'Có thể trừ tối đa ${energyNumber(widget.maximum)} kcal ước tính từ phần bước vượt mức đã tính sẵn. Bạn có thể chọn ít hơn; mục tiêu gốc và macro giữ nguyên.',
+            ),
+            const Text(
+              'Nạp ròng = calo đã ăn − calo vận động đã xác nhận. Chỉ áp dụng hôm nay; xác nhận lại sẽ thay khoản cũ, không trừ chồng.',
             ),
             TextField(
               key: const ValueKey('step-adjustment-kcal'),
@@ -462,7 +477,7 @@ class _StepAdjustmentDialogState extends State<StepAdjustmentDialog>
                 decimal: true,
               ),
               decoration: const InputDecoration(
-                labelText: 'Kcal muốn cộng hôm nay',
+                labelText: 'Kcal bước chân muốn trừ',
               ),
             ),
             CheckboxListTile(
@@ -470,7 +485,7 @@ class _StepAdjustmentDialogState extends State<StepAdjustmentDialog>
               value: accepted,
               onChanged: (v) => setState(() => accepted = v ?? false),
               title: const Text(
-                'Tôi đã kiểm tra mức bước tính sẵn và muốn dùng ước tính này cho hôm nay.',
+                'Tôi đã kiểm tra mức bước tính sẵn và đồng ý trừ phần vận động thêm này vào nạp ròng hôm nay.',
               ),
             ),
             if (error != null) Text(error!),
@@ -502,7 +517,7 @@ class _StepAdjustmentDialogState extends State<StepAdjustmentDialog>
                   }
                   saveDraft(a, widget.onSave);
                 },
-          child: const Text('Áp dụng hôm nay'),
+          child: const Text('Xác nhận trừ kcal'),
         ),
       ],
     ),

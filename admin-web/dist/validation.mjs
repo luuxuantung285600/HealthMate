@@ -40,12 +40,33 @@ export function foodPayload(fields, existing = {}) {
     }
   }
   const limits=[2000,2000,100000,100000,100000,10000,100000,100000];
+  for(const [i,key] of extraNutrientFields.entries())if(Object.hasOwn(fields,`extra-${key}`)){
+    const value=number(fields[`extra-${key}`],key,limits[i],{optional:true});
+    if(value===null)delete extras[key];else extras[key]=value;
+  }
   for(const [i,key] of extraNutrientFields.entries())if(extras[key]!=null)number(extras[key],key,limits[i]);
   data.extraNutrientsPer100g=extras;
+  if(existing.nutritionEvidence)data.nutritionEvidence=nutritionEvidence(existing.nutritionEvidence);
+  if(Object.hasOwn(fields,'barcode')){
+    const code=String(fields.barcode??'').trim();if(code&&!/^\d{8}$|^\d{12,14}$/.test(code))throw Error('Mã vạch cần 8, 12, 13 hoặc 14 chữ số.');data.barcode=code||null;
+  }
+  if(Object.hasOwn(fields,'dietaryClass')){
+    if(!['preserve','unknown','vegan','vegetarian','nonVegetarian'].includes(fields.dietaryClass))throw Error('Phân loại thành phần không hợp lệ.');if(fields.dietaryClass!=='preserve')data.dietaryClass=fields.dietaryClass;
+  }
+  if(Object.hasOwn(fields,'ingredientNames')){
+    const ingredients=String(fields.ingredientNames??'').split('\n').map(s=>s.trim()).filter(Boolean);
+    if(ingredients.length>60||ingredients.some(s=>s.length>100))throw Error('Tối đa 60 thành phần, mỗi dòng 100 ký tự.');
+    if(ingredients.length||existing.ingredientNames||fields.ingredientsKnown===true){data.ingredientNames=ingredients;data.ingredientsKnown=fields.ingredientsKnown===true;}
+    if(data.ingredientsKnown&&!ingredients.length)throw Error('Cần danh sách thành phần trước khi xác nhận đã biết thành phần.');
+  }
   if (data.proteinGPer100g + data.carbsGPer100g + data.fatGPer100g > 101) throw Error('Tổng đạm, carb và chất béo vượt khối lượng 100 g.');
   if ((data.servingLabel === null) !== (data.servingGrams === null)) throw Error('Tên khẩu phần và gram phải được nhập cùng nhau.');
   if(data.isActive && needsPhotoBeforeActivation({...existing,...data,id:fields.id??existing.id})) throw Error('Món này cần ảnh hợp lệ trước khi hiển thị. Hãy thêm đường dẫn ảnh HTTPS công khai.');
   return data;
+}
+export function nutritionEvidence(input){
+  if(!['barcode','label','dish','catalog','recipe'].includes(input?.method))throw Error('Loại căn cứ dinh dưỡng không hợp lệ.');
+  return{method:input.method,basis:text(input.basis,'Cơ sở dinh dưỡng',160),note:text(input.note,'Căn cứ dinh dưỡng',2000)};
 }
 export function configPayload(fields) {
   const message = text(fields.maintenanceMessage, 'Thông báo bảo trì', 300, !fields.maintenanceMode);

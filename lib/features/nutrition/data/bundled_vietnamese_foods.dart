@@ -21,6 +21,9 @@ Future<List<FoodCatalogItem>> loadBundledVietnameseFoods({
       }
       return '';
     }),
+    assets
+        .loadString('assets/nutrition/catalog-additions-2026-11-19.json')
+        .catchError((_) => ''),
   ]);
   return compute(decodeBundledFoodCatalog, sources);
 }
@@ -80,7 +83,7 @@ List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
         Map<String, dynamic>.from(raw as Map),
       ),
   };
-  return [
+  final foods = <FoodCatalogItem>[
     for (final raw in json['foods'] as List)
       readCatalogFood((raw as Map)['id'] as String, {
         ...Map<String, dynamic>.from(raw),
@@ -90,5 +93,55 @@ List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
       }, ingredientCatalog: referenceCatalog),
     ...supplement,
     ...current,
-  ]..sort(compareCatalogFoods);
+  ];
+  final byId = {for (final food in foods) food.id: food};
+  if (sources.length > 3) {
+    try {
+      final additions = jsonDecode(sources[3]) as Map<String, dynamic>;
+      // Parse the whole optional dataset before applying it; a damaged row
+      // must not leave a partially installed release. Reviewed USDA IDs
+      // replace their reference rows instead of appearing twice in search.
+      final parsed = <FoodCatalogItem>[];
+      final ids = <String>{};
+      for (final raw in additions['foods'] as List) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final id = row['id'];
+        if (id is! String ||
+            id.isEmpty ||
+            !ids.add(id) ||
+            row['name'] is! String ||
+            (row['name'] as String).trim().isEmpty ||
+            (row['name'] as String).length > 100 ||
+            row['sourceLabel'] is! String ||
+            (row['sourceLabel'] as String).isEmpty ||
+            row['servingBasis'] != 'per_100g' ||
+            row['unit'] != 'g') {
+          throw const FormatException('Invalid catalog addition identity');
+        }
+        for (final key in [
+          'kcalPer100g',
+          'proteinGPer100g',
+          'carbsGPer100g',
+          'fatGPer100g',
+        ]) {
+          final value = row[key];
+          if (value is! num ||
+              !value.isFinite ||
+              value < 0 ||
+              value > (key == 'kcalPer100g' ? 1000 : 100)) {
+            throw const FormatException('Invalid catalog addition nutrition');
+          }
+        }
+        parsed.add(
+          readCatalogFood(id, row, ingredientCatalog: referenceCatalog),
+        );
+      }
+      for (final food in parsed) {
+        byId[food.id] = food;
+      }
+    } catch (_) {
+      if (kDebugMode) debugPrint('HM_FOOD_CATALOG photo additions unavailable');
+    }
+  }
+  return byId.values.toList()..sort(compareCatalogFoods);
 }

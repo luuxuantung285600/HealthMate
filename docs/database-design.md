@@ -1,5 +1,11 @@
 # Thiết kế dữ liệu HealthMate
 
+## 28/11/2026 — Món nhập API và bản sao quản trị
+
+Bốn mục `food_catalog/off-{barcode}` mới dùng schema có sẵn: dữ liệu trên 100 g, `barcode`, `photo.mode: custom` với URL/credit/giấy phép, `nutritionEvidence` chứa cơ sở/nguồn/ngày cập nhật và đường dẫn bản dẫn xuất ODbL công khai. Không thêm collection, listener, quyền hoặc database. Field dinh dưỡng/khẩu phần/thành phần chưa có được để thiếu; không gán giá trị 0 cho dữ liệu chưa biết.
+
+Các document là bản sao được admin biên tập, không có job tự ghi đè từ provider. Mỗi thao tác có audit; meal logs tiếp tục giữ snapshot độc lập. Các món/ảnh cũ và trạng thái ẩn không bị migration hoặc ghi lại. Chi tiết: `api-vietnam-foods-2026-11-28.md`.
+
 ## 17/11/2026 — Nhận diện hồ sơ cá nhân
 
 `users/{uid}` có map tùy chọn `profileAppearance`, schemaVersion vẫn2:
@@ -1703,3 +1709,31 @@ Không ghi/xóa document từ Firebase thật để chuyển nguồn. Giữ audi
 admin/user read, ẩn/khôi phục bằng isActive và snapshot nhật ký như cũ.
 Không lưu URL/GIF vào Firestore. Rules local qua 5/5 ca emulator, chưa deploy.
 Chi tiết: [exercisedb-only-2026-11-18.md](exercisedb-only-2026-11-18.md).
+
+
+### Nội dung quản trị từ xa và căn cứ dinh dưỡng — 19/11/2026
+
+Ba collection dùng chung, không nằm trong dữ liệu sức khỏe cá nhân:
+
+- workout_programs/{id}: name, subtitle, tag, equipment, movementIds (1–16 lượt
+  theo thứ tự, cho phép lặp), workSeconds (10–120), restSeconds (5–120), rounds
+  (1–4), isActive, schemaVersion=1. Nhịp chuẩn tối đa 3.600 giây, gồm chuẩn bị.
+- workout_movements/{id}: name, focus, pose (enum minh họa hiện có), steps
+  (2–6 bước, mỗi bước <=400 ký tự), easier, isActive, schemaVersion=1.
+- quest_templates/{meal|water|activity|reflection}: title, description, reason,
+  stepTarget, isActive, schemaVersion=1. Giới hạn nghiệp vụ không đổi; reflection
+  luôn hoạt động. Chỉ áp dụng trước khi tạo Quest ngày đó.
+
+Cả ba có updatedAt, updatedBy, lastAdminOperationId; bắt buộc audit nguyên tử,
+không hard delete. Quyền admin/đọc xác minh giống catalog. Defaults trong app
+được hợp nhất theo ID; bản ẩn thắng defaults. Buổi tập đang chạy và Quest đã lưu
+không thay đổi theo nội dung mới. Không seed/ghi đè các document production tự động.
+
+food_catalog bổ sung field tùy chọn được admin sửa: barcode (8/12/13/14 số),
+dietaryClass (unknown/vegan/vegetarian/nonVegetarian), ingredientNames (<=60 x
+100 ký tự), ingredientsKnown; nutritionEvidence={method,basis,note} với method
+barcode/label/dish/catalog/recipe. Note giữ căn cứ OCR/nguồn quy đổi; không chứa
+ảnh gốc. AI chỉ tạo draft, các giá trị trên 100 g phải được admin xác nhận.
+Chỉ số chưa biết không thay bằng 0. Không lưu ảnh phân tích mặc định.
+
+Chi tiết: [quản trị có trợ lý](admin-assisted-management-2026-11-19.md).

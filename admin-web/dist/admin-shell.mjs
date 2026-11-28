@@ -5,6 +5,8 @@ export const adminPages = {
   revenue:['Doanh thu','Doanh thu Premium','Theo dõi giao dịch và báo cáo theo nguồn dữ liệu đã chọn.'],
   user_directory:['Khách hàng','Khách hàng','Quản lý tài khoản đã đồng bộ từ ứng dụng và quyền truy cập.'],
   food_catalog:['Thực phẩm','Danh mục thực phẩm','Quản lý món ăn, nguồn và thông tin dinh dưỡng dùng chung.'],
+  food_assistant:['Quét / tra cứu món','Trợ lý nhập thực phẩm','Tra mã vạch, chụp nhãn hoặc nhận diện món để tạo bản nháp có kiểm tra.'],
+  managed_content:['Buổi tập & Quest','Nội dung vận động và Quest','Biên tập buổi tập, thứ tự động tác, thời gian và gợi ý nhiệm vụ.'],
   workouts:['Bài tập luyện','Thư viện bài tập','Quản lý động tác, hướng dẫn và minh họa đồng bộ với ứng dụng.'],
   chatbot:['AI Chatbot','AI Chatbot','Theo dõi cấu hình AI đang có trong ứng dụng.'],
   support:['Hỗ trợ khách hàng','Hỗ trợ khách hàng','Tiếp nhận, phản hồi và theo dõi yêu cầu từ khách hàng.'],
@@ -14,7 +16,7 @@ export const adminPages = {
 
 export const pageFeatures = {
   overview:'goals', revenue:'premium', user_directory:'profile',
-  food_catalog:'nutrition', workouts:'workout', chatbot:'chatbot',
+  food_catalog:'nutrition', food_assistant:'scanner', managed_content:'workout', workouts:'workout', chatbot:'chatbot',
   support:'support', admin_audit:'report', app_config:'profile',
 };
 export function adminIcon(name) {
@@ -43,7 +45,7 @@ export function adminBrand(h) {
 export function renderAdminShell({root,h,currentPage,user,onNavigate,onLogout,emulator=false,environmentLabel}) {
   const name=user?.displayName||user?.email||user?.uid;
   const nav=h('nav',{class:'nav-group','aria-label':'Quản trị'});
-  for(const [label,keys] of [['QUẢN LÝ',['overview','revenue','user_directory','food_catalog','workouts','chatbot']],['VẬN HÀNH',['support','admin_audit','app_config']]]){
+  for(const [label,keys] of [['QUẢN LÝ',['overview','revenue','user_directory','food_catalog','food_assistant','workouts','managed_content','chatbot']],['VẬN HÀNH',['support','admin_audit','app_config']]]){
     nav.append(h('p',{class:'nav-heading'},label));
     for(const key of keys){
       const title=adminPages[key][0];

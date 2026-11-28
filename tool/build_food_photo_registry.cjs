@@ -48,5 +48,5 @@ FoodPhoto? findFoodPhoto(String foodId, String foodName) {
   return photo;
 }
 `);
-fs.writeFileSync('assets/food_photos/ATTRIBUTION.md', `# Food photo attribution\n\nLocal illustrative food media, reviewed 2026-11-10. Each derivative retains its original license; image licenses do not apply to app code. No nutrition is inferred from photos.\n\n${photos.map(p => `## ${p.foodName}\n\n- File: ${p.assetPath}\n- Original: [${p.title}](${p.sourceUrl})\n- Author: ${p.author}\n- License: [${p.license}](${p.licenseUrl})\n- Changes: ${p.changes}\n- SHA-256: ${p.sha256}\n`).join('\n').trimEnd()}\n`);
+fs.writeFileSync('assets/food_photos/ATTRIBUTION.md', `# Food photo attribution\n\nLocal illustrative food media, reviewed through 2026-11-19. Each derivative retains its original license; image licenses do not apply to app code. No nutrition is inferred from photos.\n\n${photos.map(p => `## ${p.foodName}\n\n- File: ${p.assetPath}\n- Original: [${p.title}](${p.sourceUrl})\n- Author: ${p.author}\n- License: [${p.license}](${p.licenseUrl})\n- Changes: ${p.changes}\n- SHA-256: ${p.sha256}\n`).join('\n').trimEnd()}\n`);
 console.log(`Generated registry and attribution for ${photos.length} verified files.`);

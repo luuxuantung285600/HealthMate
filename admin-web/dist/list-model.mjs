@@ -34,6 +34,12 @@ export function paginateRows(rows, requestedPage, pageSize = adminPageSize) {
   const offset = (page - 1) * pageSize;
   return {page, pages, offset, total: rows.length, rows: rows.slice(offset, offset + pageSize)};
 }
+export function paginationNumbers(page, pages) {
+  const selected = new Set([1, pages]);
+  const start = Math.max(1, Math.min(page - 2, pages - 4));
+  for (let n = start; n <= Math.min(pages, start + 4); n++) selected.add(n);
+  return [...selected].sort((a, b) => a - b);
+}
 export function canControlAccount(row, actorUid) {
   return row.id !== actorUid && row.adminRole == null;
 }

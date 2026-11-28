@@ -19,7 +19,7 @@ class WorkoutSession {
   bool paused = false;
   bool endedEarly = false;
 
-  int get total => workout.movements.length * pace.rounds;
+  int get total => workout.movements.length * pace.roundsFor(workout);
   int get round => index ~/ workout.movements.length + 1;
   WorkoutMovement get movement =>
       workout.movements[index % workout.movements.length];
@@ -29,8 +29,8 @@ class WorkoutSession {
   Duration get phaseDuration => Duration(
     seconds: switch (phase) {
       WorkoutPhase.prepare => 5,
-      WorkoutPhase.work => pace.workSeconds,
-      WorkoutPhase.rest => pace.restSeconds,
+      WorkoutPhase.work => pace.workFor(workout),
+      WorkoutPhase.rest => pace.restFor(workout),
       WorkoutPhase.finished => 0,
     },
   );

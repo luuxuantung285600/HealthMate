@@ -1,0 +1,52 @@
+id	name	photoQuery	yieldGrams	ingredients
+vn-cao-lau	Cao lầu (công thức tham khảo)	cao lầu noodles	500	1013:200,7017:100,4036:50,4069:30,6002:10,12013:8
+vn-bun-thang	Bún thang (công thức tham khảo)	bún thang	650	1017:70,7013:70,9001:30,7069:30,8053:5,4037:5,6002:3
+vn-bun-oc	Bún ốc (công thức tham khảo)	bún ốc	650	1017:70,8041:90,4005:100,3025:60,6002:8,4037:5
+vn-bun-cha-ca	Bún chả cá (công thức tham khảo)	bún chả cá	650	1017:70,8026:90,1018:5,4005:80,5015:40,6002:10
+vn-banh-da-cua	Bánh đa cua (công thức tham khảo)	bánh đa cua	650	1017:70,8034:70,3025:50,4005:80,4083:40,6002:10
+vn-banh-canh-cua	Bánh canh cua (công thức tham khảo)	bánh canh cua	600	1017:80,8033:80,8051:40,7017:40,6002:6,4037:5
+vn-banh-canh-ca-loc	Bánh canh cá lóc (công thức tham khảo)	bánh canh cá lóc	650	1018:80,8022:100,4037:5,6002:6,13003:5
+vn-mi-vit-tiem	Mì vịt tiềm (công thức tham khảo)	mì vịt tiềm	650	1022:80,7028:120,4123:20,4015:80,6002:5
+vn-com-hen	Cơm hến (công thức tham khảo)	cơm hến	420	1004:80,8037:80,3017:10,4036:40,4069:30,6002:8
+vn-com-chay-cha-bong	Cơm cháy chà bông (công thức tham khảo)	cơm cháy chà bông	200	1004:100,7074:30,6002:20,12013:10,4037:5
+vn-banh-trang-nuong	Bánh tráng nướng (công thức tham khảo)	bánh tráng nướng	150	1010:20,9001:50,7074:10,6001:5,4037:5,12013:3
+vn-banh-trang-tron	Bánh tráng trộn (công thức tham khảo)	bánh tráng trộn	250	1010:50,5055:80,9007:30,7075:15,3017:10,6002:10,12013:5
+vn-banh-bot-loc	Bánh bột lọc tôm thịt (công thức tham khảo)	bánh bột lọc	300	2015:70,8051:50,7016:40,6002:5,4037:5,12013:4
+vn-banh-nam	Bánh nậm tôm thịt (công thức tham khảo)	bánh nậm	350	1017:70,8051:50,7017:30,6002:6,4037:5
+vn-banh-it-tran	Bánh ít trần (công thức tham khảo)	bánh ít trần	350	1016:80,3010:30,8051:30,7016:30,6002:5,4037:5
+vn-banh-khot	Bánh khọt tôm (công thức tham khảo)	bánh khọt	300	1017:70,8051:70,3001:15,6002:15,4037:5
+vn-banh-can	Bánh căn trứng (công thức tham khảo)	bánh căn	300	1017:70,9001:80,6002:5,4037:5
+vn-banh-hoi-heo-quay	Bánh hỏi heo quay (công thức tham khảo)	bánh hỏi heo quay	400	1017:65,7016:130,6002:8,4037:10,4027:60,4069:20
+vn-banh-mi-xiu-mai	Bánh mì xíu mại (công thức tham khảo)	bánh mì xíu mại	300	1012:90,7017:80,4005:80,1018:5,6002:6,12013:5
+vn-bo-ne	Bò né trứng (công thức tham khảo)	bò né	350	7003:110,9001:50,1012:80,4039:40,6001:10,6002:5
+vn-goi-ga	Gỏi gà bắp cải (công thức tham khảo)	gỏi gà bắp cải	350	7013:100,4010:140,4039:30,3017:10,12013:10,5003:10
+vn-goi-ngo-sen	Gỏi ngó sen tôm thịt (công thức tham khảo)	gỏi ngó sen tôm thịt	400	4059:150,8051:60,7017:60,4007:40,3017:10,12013:12,5003:10
+vn-goi-xoai-tom	Gỏi xoài tôm (công thức tham khảo)	gỏi xoài tôm	320	5055:150,8051:70,4007:30,3017:10,12013:10,5003:10
+vn-cha-ca-thi-la	Chả cá thì là (công thức tham khảo)	chả cá lã vọng	300	8022:150,4039:40,6002:20,3017:10,1017:30
+vn-cha-muc	Chả mực chiên (công thức tham khảo)	chả mực	200	8040:180,1018:10,6002:15,12013:3
+vn-muc-nhoi-thit	Mực nhồi thịt (công thức tham khảo)	mực nhồi thịt	280	8040:180,7017:80,4123:15,6002:5,12013:4
+vn-ca-chien	Cá rô phi chiên (công thức tham khảo)	fried tilapia fish	200	8024:220,6002:20
+vn-tom-rim	Tôm rim nước mắm (công thức tham khảo)	tôm rim	200	8051:200,6002:10,12013:12,4103:5
+vn-ga-nuong-sa	Gà nướng (công thức tham khảo)	Vietnamese grilled chicken	240	7013:280,6002:8,12013:8,4103:5
+vn-suon-xao-chua-ngot	Sườn xào chua ngọt (công thức tham khảo)	sườn xào chua ngọt	350	7053:220,4005:80,5015:50,6002:15,12013:15
+vn-thit-rang-chay-canh	Thịt rang cháy cạnh (công thức tham khảo)	thịt rang cháy cạnh	220	7016:250,6002:5,12013:10,4037:5
+vn-trung-cuon	Trứng cuộn (công thức tham khảo)	rolled omelette	200	9001:180,4007:20,4037:10,6002:8
+vn-dau-phong-rang	Đậu phộng rang (công thức tham khảo)	roasted peanuts bowl	95	3017:100
+vn-ngo-xao	Bắp xào tôm khô (công thức tham khảo)	bắp xào	280	1007:220,8053:15,6001:10,4037:10,12013:5
+vn-bap-xao-trung	Bắp xào trứng (công thức tham khảo)	corn scrambled eggs	300	1007:200,9001:80,6002:8,4037:5
+vn-khoai-tay-chien	Khoai tây chiên (công thức tham khảo)	French fries plate	200	2014:240,6002:25
+vn-che-bap	Chè bắp nước cốt dừa (công thức tham khảo)	chè bắp	450	1007:120,1016:15,3001:25,12013:35
+vn-che-troi-nuoc	Chè trôi nước (công thức tham khảo)	chè trôi nước	450	1016:70,3010:30,12013:40,13003:5,3020:5
+vn-che-hat-sen	Chè hạt sen (công thức tham khảo)	chè hạt sen	450	4040:80,12013:35
+vn-che-chuoi	Chè chuối nước cốt dừa (công thức tham khảo)	chè chuối	450	5007:150,3001:30,1016:15,12013:30,3017:5
+vn-banh-flan	Bánh flan caramel (công thức tham khảo)	Vietnamese flan caramel	450	9001:150,10008:120,12013:35
+vn-banh-chuoi-nuong	Bánh chuối nướng (công thức tham khảo)	bánh chuối nướng	500	5007:250,1012:80,10008:60,6001:15,12013:20
+vn-banh-bo	Bánh bò hấp (công thức tham khảo)	bánh bò steamed	400	1017:100,12013:65,3001:30
+vn-banh-da-lon	Bánh da lợn (công thức tham khảo)	bánh da lợn	400	2015:80,1017:30,3010:35,3001:35,12013:65
+vn-banh-ran	Bánh rán nhân đậu xanh (công thức tham khảo)	bánh rán sesame	300	1016:80,3010:40,12013:35,3020:10,6002:20
+vn-sua-bap	Sữa bắp (công thức tham khảo theo khối lượng)	corn milk glass	500	1007:140,10008:50,12013:15
+vn-sua-hat-sen	Sữa hạt sen (công thức tham khảo theo khối lượng)	lotus seed milk glass	500	4040:100,10008:40,12013:10
+vn-sinh-to-du-du	Sinh tố đu đủ (công thức tham khảo theo khối lượng)	papaya smoothie glass	350	5017:180,10008:30,12013:8
+vn-sinh-to-mit	Sinh tố mít (công thức tham khảo theo khối lượng)	jackfruit smoothie glass	350	5028:120,10008:35,12013:8
+vn-sinh-to-sau-rieng	Sinh tố sầu riêng (công thức tham khảo theo khối lượng)	durian smoothie glass	350	5048:120,10008:35,12013:8
+vn-sinh-to-mang-cau	Sinh tố mãng cầu (công thức tham khảo theo khối lượng)	soursop smoothie glass	350	5025:160,10008:35,12013:8

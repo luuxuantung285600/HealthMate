@@ -19,6 +19,7 @@ class CalorieMacroRing extends StatelessWidget {
       shares: data.shares,
       track: Theme.of(context).colorScheme.surfaceContainerHighest,
       fallback: Theme.of(context).colorScheme.onSurfaceVariant,
+      palette: ReferencePalette.macros(context),
     ),
     child: child,
   );
@@ -30,10 +31,12 @@ class CalorieMacroRingPainter extends CustomPainter {
     required this.shares,
     required this.track,
     required this.fallback,
+    this.palette = ReferencePalette.lightMacros,
   });
   final double progress;
   final List<double> shares;
   final Color track, fallback;
+  final MacroPalette palette;
   static const colors = [
     ReferencePalette.protein,
     ReferencePalette.carb,
@@ -60,7 +63,13 @@ class CalorieMacroRingPainter extends CustomPainter {
     for (var i = 0; i < shares.length; i++) {
       final part = sweep * shares[i];
       if (part > 0) {
-        canvas.drawArc(rect, start, part, false, paint..color = colors[i]);
+        canvas.drawArc(
+          rect,
+          start,
+          part,
+          false,
+          paint..color = palette.colors[i],
+        );
       }
       start += part;
     }
@@ -71,5 +80,6 @@ class CalorieMacroRingPainter extends CustomPainter {
       progress != oldDelegate.progress ||
       !listEquals(shares, oldDelegate.shares) ||
       track != oldDelegate.track ||
+      palette != oldDelegate.palette ||
       fallback != oldDelegate.fallback;
 }

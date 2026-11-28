@@ -1,3 +1,4 @@
+import 'support/catalog_assets.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -85,7 +86,8 @@ class MissingSupplementBundle extends CachingAssetBundle {
   @override
   Future<String> loadString(String key, {bool cache = true}) {
     if (key.endsWith('usda-sr-legacy.json') ||
-        key.endsWith('usda-current.json')) {
+        key.endsWith('usda-current.json') ||
+        key.endsWith('catalog-additions-2026-11-19.json')) {
       return Future.error(FlutterError('Missing optional asset'));
     }
     return rootBundle.loadString(key, cache: cache);
@@ -218,7 +220,7 @@ void main() {
     'expanded asset has unique IDs, complete sourced nutrition and real portions',
     () async {
       final foods = await loadBundledVietnameseFoods();
-      expect(foods, hasLength(11361));
+      expect(foods, hasLength(expectedBundledCatalogCount()));
       expect(foods.map((f) => f.id).toSet(), hasLength(foods.length));
       expect(foods.where((f) => f.hasValidServing).length, greaterThan(7100));
       expect(

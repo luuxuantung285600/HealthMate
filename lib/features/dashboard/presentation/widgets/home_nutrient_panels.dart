@@ -138,7 +138,7 @@ class HomeSecondaryNutrientsPanel extends StatelessWidget {
         totals?.saltEquivalentG,
         target?.saltGLimit,
         AppIcons.droplet,
-        HomePalette.fat,
+        HomePalette.macros(context).fat,
         true,
       ),
       (
@@ -146,7 +146,7 @@ class HomeSecondaryNutrientsPanel extends StatelessWidget {
         totals?.totalSugarG,
         target?.sugarGLimit,
         AppIcons.cookie,
-        HomePalette.carbs,
+        HomePalette.macros(context).carb,
         true,
       ),
       (
@@ -154,7 +154,7 @@ class HomeSecondaryNutrientsPanel extends StatelessWidget {
         totals?.fiberKnown == true ? totals?.fiberG : null,
         target?.fiberGTarget,
         AppIcons.leaf,
-        const Color(0xFFD09FC2),
+        HomePalette.macros(context).protein,
         false,
       ),
     ];

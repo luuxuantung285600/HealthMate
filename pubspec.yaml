@@ -93,6 +93,8 @@ flutter:
     - assets/nutrition/vietnamese-foods.json
     - assets/nutrition/usda-sr-legacy.json
     - assets/nutrition/usda-current.json
+    - assets/nutrition/catalog-additions-2026-11-19.json
+    - assets/nutrition/catalog-additions-off-2026-11-19.json
     - assets/fonts/public_sans/OFL.txt
     - assets/fonts/healthmate_icons/LICENSE.txt
 

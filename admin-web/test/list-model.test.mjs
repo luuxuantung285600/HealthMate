@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterRows,paginateRows,normalizeSearch,collectAdminRows,canControlAccount,exportRows} from '../dist/list-model.mjs';
+import {filterRows,paginateRows,paginationNumbers,normalizeSearch,collectAdminRows,canControlAccount,exportRows} from '../dist/list-model.mjs';
+
+test('numbered pagination includes boundaries and a bounded current-page window',()=>{
+  assert.deepEqual(paginationNumbers(1,1),[1]);
+  assert.deepEqual(paginationNumbers(2,3),[1,2,3]);
+  assert.deepEqual(paginationNumbers(1,80),[1,2,3,4,5,80]);
+  assert.deepEqual(paginationNumbers(40,80),[1,38,39,40,41,42,80]);
+  assert.deepEqual(paginationNumbers(80,80),[1,76,77,78,79,80]);
+});
 
 const foods=Array.from({length:67},(_,i)=>({id:`food-${i}`,name:i===56?'Cơm tấm sườn':'Món '+i,alternateNames:i===56?['Broken rice']:[],category:i%2?'Món chính':'Trái cây',isActive:i%3!==0,kcalPer100g:i}));
 test('searches all pages with Vietnamese accents, aliases, IDs and combined filters',()=>{

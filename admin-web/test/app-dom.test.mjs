@@ -36,6 +36,8 @@ async function setup({member=false,pendingList=false,live=false,hash='',billing=
     async exportRange(kind,{idFrom='',idTo='',isCurrent=()=>true}={}){const source=await this.source(kind);if(!isCurrent())throw Error('Phiên tải đã kết thúc.');return source.filter(row=>(!idFrom||row.id>=idFrom)&&(!idTo||row.id<=idTo));},
     async save(kind,id,payload,reason,version){this.saves.push({kind,id,payload,reason,version});if(this.failSave)throw Error('Lỗi nguồn QA');const row=this.rows.find(r=>r.id===id);if(row)Object.assign(row,payload);else this.rows.push({...payload,id});},
     watchExerciseLibrary(next,error,options){queueMicrotask(()=>{if(options?.isCurrent?.()!==false)next(this.exerciseRows??[]);});return()=>{};},
+    watchManaged(kind,next,error,options){queueMicrotask(()=>{if(options?.isCurrent?.()!==false)next(this.managedRows?.[kind]??[]);});return()=>{};},
+    async foodById(id){return this.rows.find(row=>row.id===id)??null;},
     release,
   };
   if(live){
@@ -48,6 +50,7 @@ async function setup({member=false,pendingList=false,live=false,hash='',billing=
     };
     api.emit=(key,value,error=false)=>{for(const row of listeners.get(key)??[])if(row.active&&(row.options?.isCurrent?.()??true))(error?row.error:row.receive)(value);};
     api.watchExerciseLibrary=(next,error,opts)=>bind('exercises',next,error,opts,()=>api.exerciseRows??[]);
+    api.watchManaged=(kind,next,error,opts)=>bind('managed:'+kind,next,error,opts,()=>api.managedRows?.[kind]??[]);
     api.watchConfig=(next,error,opts)=>bind('config',next,error,opts,()=>api.config());
     api.watchCounts=(next,error,opts)=>bind('counts',next,error,opts,()=>api.counts());
     api.watchRegisteredAccounts=(next,error,opts)=>bind('registered',next,error,opts,()=>api.registeredAccounts());
@@ -71,6 +74,62 @@ async function setup({member=false,pendingList=false,live=false,hash='',billing=
 }
 
 async function selectDemoRevenue(t){const input=t.document.querySelector('#revenue-environment');input.value='demo';input.dispatchEvent(new t.window.Event('change'));await t.flush();}
+
+test('food catalog jumps across 2000 records, validates page input, and clamps live results without refetch',async()=>{
+  const t=await setup({live:true,hash:'#/food_catalog'});
+  const template=t.api.rows[0];
+  const foods=Array.from({length:2000},(_,i)=>({...template,id:`source-${i}`,name:`Món ${String(i).padStart(4,'0')}`}));
+  t.api.emit('foods',foods);await t.flush();
+  assert.equal(t.document.querySelectorAll('tbody tr').length,25);
+  assert.match(t.document.querySelector('.table-foot').textContent,/Trang 1\/80/);
+  const queries=t.api.listCalls;
+  let input=t.document.querySelector('#food-page-number');input.value='40';await t.click(t.button('Đi đến trang'));
+  assert.equal(t.document.querySelector('tbody td').textContent,'976');
+  assert.equal(t.document.querySelector('.food-pagination [aria-current=page]').textContent,'40');
+  input=t.document.querySelector('#food-page-number');input.value='81';await t.click(t.button('Đi đến trang'));
+  assert.equal(input.getAttribute('aria-invalid'),'true');assert.match(t.document.querySelector('.food-page-jump').textContent,/1 đến 80/);
+  input.value='1.5';await t.click(t.button('Đi đến trang'));assert.equal(t.document.querySelector('tbody td').textContent,'976');
+  await t.click(t.button('Cuối'));assert.equal(t.document.querySelector('tbody td').textContent,'1976');assert.ok(t.button('Sau').disabled);
+  t.api.emit('foods',foods.slice(0,26));await t.flush();assert.match(t.document.querySelector('.table-foot').textContent,/Trang 2\/2/);assert.equal(t.document.querySelectorAll('tbody tr').length,1);
+  const search=t.document.querySelector('#list-search');search.value='Món 0000';search.dispatchEvent(new t.window.Event('input'));await t.flush();
+  assert.match(t.document.querySelector('.table-foot').textContent,/Trang 1\/1/);assert.equal(t.api.listCalls,queries);
+  await t.api.logout();await t.flush();
+});
+
+test('food assistant requires review, opens existing barcode record without saving, and drops late requests',async()=>{
+  const t=await setup({hash:'#/food_assistant'}),original=globalThis.fetch;
+  const code='4006381333931',record={...t.api.rows[0],id:`off-${code}`,name:'Đã có trong kho'};
+  t.api.rows.push(record);
+  globalThis.fetch=async()=>({ok:true,json:async()=>({status:1,product:{code,product_name:'Nguồn mẫu',nutrition_data_per:'100g',nutriments:{'energy-kcal_100g':100,proteins_100g:1,carbohydrates_100g:20,fat_100g:1}}})});
+  try{
+    t.document.querySelector('[aria-label="Mã vạch"]').value=code;await t.click(t.button('Tra cứu mã vạch'));
+    const open=t.button('Kiểm tra và mở form món ăn');assert.equal(open.disabled,true);assert.equal(t.api.saves.length,0);
+    const checked=t.document.querySelector('#page-content section:last-child input[type=checkbox]');checked.checked=true;checked.dispatchEvent(new t.window.Event('change'));await t.click(open);
+    assert.equal(t.document.querySelector('[name=id]').value,record.id);assert.equal(t.document.querySelector('[name=name]').value,record.name);assert.equal(t.api.saves.length,0);
+    await t.click(t.document.querySelector('#close-editor'));
+    let release;globalThis.fetch=()=>new Promise(resolve=>{release=resolve;});
+    await t.click(t.button('Tra cứu mã vạch'));
+    await t.click(t.document.querySelector('[data-page=managed_content]'));
+    release({ok:true,json:async()=>({status:0})});await t.flush();assert.doesNotMatch(t.document.querySelector('#page-content').textContent,/Chưa tìm thấy mã/);
+  }finally{globalThis.fetch=original;await t.api.logout();await t.flush();}
+});
+test('Quest content reason and audit reason are independent, saved with the chosen type',async()=>{
+  const t=await setup({live:true,hash:'#/managed_content'});
+  const select=t.document.querySelector('[aria-label="Loại nội dung quản trị"]');select.value='quest_templates';select.dispatchEvent(new t.window.Event('change'));await t.flush();
+  await t.click(t.button('Sửa'));
+  t.document.querySelector('[name=questReason]').value='Vì bạn muốn ghi nhận thói quen';t.document.querySelector('[name=reason]').value='Cập nhật lời nhắc';
+  await t.submit();assert.equal(t.api.saves.length,1);const saved=t.api.saves[0];assert.equal(saved.kind,'quest_templates');assert.equal(saved.payload.reason,'Vì bạn muốn ghi nhận thói quen');assert.equal(saved.reason,'Cập nhật lời nhắc');
+  await t.api.logout();await t.flush();
+});
+test('program editor respects dependency reconnect errors and ordered movement changes',async()=>{
+  const t=await setup({live:true,hash:'#/managed_content'});
+  t.api.emit('managed:workout_movements',Error('Mất nguồn động tác'),true);await t.flush();assert.equal(t.button('Thêm nội dung').disabled,true);
+  t.api.emit('managed:workout_programs',[]);await t.flush();assert.equal(t.button('Thêm nội dung').disabled,true);
+  t.api.emit('managed:workout_movements',[]);await t.flush();assert.equal(t.button('Thêm nội dung').disabled,false);
+  await t.click(t.button('Sửa'));const before=t.document.querySelector('[name=movementIds]').value.split('\n');await t.click(t.button('Xuống'));
+  t.document.querySelector('[name=reason]').value='Đổi thứ tự';await t.submit();assert.equal(t.api.saves.length,1);assert.equal(t.api.saves[0].payload.movementIds[0],before[1]);assert.equal(t.api.saves[0].payload.movementIds[1],before[0]);
+  await t.api.logout();await t.flush();
+});
 
 test('real billing defaults to production, streams verified amounts, separates sandbox and drops stale totals',async()=>{
   const t=await setup({billing:'production',live:true});
@@ -460,7 +519,7 @@ test('dashboard pending results cannot reappear after logout, role revocation or
 test('dark sidebar keeps requested order, active page and existing data routes',async() => {
   const t=await setup();
   const labels=[...t.document.querySelectorAll('nav [data-page] .nav-label')].map(node=>node.textContent);
-  assert.deepEqual(labels.slice(0,6),['Tổng quan','Doanh thu','Khách hàng','Thực phẩm','Bài tập luyện','AI Chatbot']);
+  assert.deepEqual(labels.slice(0,8),['Tổng quan','Doanh thu','Khách hàng','Thực phẩm','Quét / tra cứu món','Bài tập luyện','Buổi tập & Quest','AI Chatbot']);
   assert.equal(t.document.querySelector('nav [aria-current="page"]').dataset.page,'overview');
   await t.click(t.document.querySelector('[data-page="user_directory"]'));
   assert.equal(t.document.querySelector('nav [aria-current="page"]').dataset.page,'user_directory');

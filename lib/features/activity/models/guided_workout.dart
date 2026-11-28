@@ -39,9 +39,13 @@ class GuidedWorkout {
     required this.tag,
     required this.equipment,
     required this.movements,
+    this.workSeconds = 30,
+    this.restSeconds = 10,
+    this.rounds = 1,
   });
   final String id, name, subtitle, tag, equipment;
   final List<WorkoutMovement> movements;
+  final int workSeconds, restSeconds, rounds;
 }
 
 enum WorkoutPace {
@@ -57,10 +61,19 @@ enum WorkoutPace {
   );
   final String label;
   final int workSeconds, restSeconds, rounds;
+  String labelFor(GuidedWorkout w) =>
+      this == twoRounds ? '${roundsFor(w)} vòng' : label;
+  int workFor(GuidedWorkout w) => this == gentle
+      ? (w.workSeconds < 20 ? w.workSeconds : 20)
+      : w.workSeconds;
+  int restFor(GuidedWorkout w) => this == gentle
+      ? (w.restSeconds > 20 ? w.restSeconds : 20)
+      : w.restSeconds;
+  int roundsFor(GuidedWorkout w) => w.rounds * (this == twoRounds ? 2 : 1);
   Duration totalDuration(GuidedWorkout workout) {
-    final count = workout.movements.length * rounds;
+    final count = workout.movements.length * roundsFor(workout);
     return Duration(
-      seconds: 5 + count * workSeconds + (count - 1) * restSeconds,
+      seconds: 5 + count * workFor(workout) + (count - 1) * restFor(workout),
     );
   }
 }

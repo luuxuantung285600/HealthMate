@@ -320,7 +320,7 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen>
                     runSpacing: 6,
                     children: [
                       Text(
-                        'Vòng ${s.round}/${s.pace.rounds} · Động tác ${s.index + 1}/${s.total}',
+                        'Vòng ${s.round}/${s.pace.roundsFor(s.workout)} · Động tác ${s.index + 1}/${s.total}',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -402,6 +402,15 @@ class _WorkoutSessionScreenState extends ConsumerState<WorkoutSessionScreen>
                           textAlign: TextAlign.center,
                         ),
                       ),
+                    const SizedBox(height: 12),
+                    ActivityEnergyEditor(
+                      key: _energyKey,
+                      type: ActivityType.strength,
+                      performedAt: _startedAt,
+                      durationSeconds: s.workElapsed.inSeconds,
+                      guided: true,
+                      previewOnly: true,
+                    ),
                   ],
                 ),
               ),

@@ -16,17 +16,17 @@ class MacroDistribution extends StatelessWidget {
       (
         label: 'Carb',
         amount: (t?.carbsG ?? 0) * 4,
-        color: ReferencePalette.carb,
+        color: ReferencePalette.macros(context).carb,
       ),
       (
         label: 'Đạm',
         amount: (t?.proteinG ?? 0) * 4,
-        color: ReferencePalette.protein,
+        color: ReferencePalette.macros(context).protein,
       ),
       (
         label: 'Chất béo',
         amount: (t?.fatG ?? 0) * 9,
-        color: ReferencePalette.fat,
+        color: ReferencePalette.macros(context).fat,
       ),
     ];
     Widget legend(

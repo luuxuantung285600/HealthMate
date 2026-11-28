@@ -1,3 +1,4 @@
+import 'support/catalog_assets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healthmate/features/nutrition/data/bundled_vietnamese_foods.dart';
@@ -19,7 +20,7 @@ void main() {
           .toList();
       expect(foundation, hasLength(308));
       expect(survey, hasLength(3255));
-      expect(foods, hasLength(11361));
+      expect(foods, hasLength(expectedBundledCatalogCount()));
       for (final food in [...foundation, ...survey]) {
         expect(food.hasNutritionData, isTrue);
         expect(food.fdcId, isNotNull);

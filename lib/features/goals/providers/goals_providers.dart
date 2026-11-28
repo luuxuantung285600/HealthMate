@@ -1,5 +1,7 @@
 import '../../../core/utils/subscription_stream.dart';
 import '../../../core/errors/operation_diagnostics.dart';
+import '../../../core/config/managed_content.dart';
+import '../../daily_quest/domain/managed_quest.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,14 +90,22 @@ final questSetupProvider = FutureProvider.autoDispose.family<void, DateTime>((
       load('activity-read', ref.watch(activityLogsProvider(key).future)),
     ).wait;
     if (!ref.mounted) return;
+    final templates = await load(
+      'quest-config',
+      ref.watch(managedContentProvider('quest_templates').future),
+    );
+    if (!ref.mounted) return;
     await repository.ensureQuest(
       user.uid,
-      suggestQuest(
-        day: day,
-        goals: sources.$1,
-        mealCount: sources.$2.length,
-        waterMl: totalWaterMl(sources.$3),
-        activityMinutes: totalActivityMinutes(sources.$4),
+      applyQuestTemplates(
+        suggestQuest(
+          day: day,
+          goals: sources.$1,
+          mealCount: sources.$2.length,
+          waterMl: totalWaterMl(sources.$3),
+          activityMinutes: totalActivityMinutes(sources.$4),
+        ),
+        templates,
       ),
     );
   } catch (error) {

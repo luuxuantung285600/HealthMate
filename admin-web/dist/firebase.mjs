@@ -6,6 +6,7 @@ import { changedFields, entityVersion } from './validation.mjs';
 import {supportId,supportText,supportStatuses,validateSupportThread} from './support-model.mjs';
 import {createAdminPageReader,collectRange,pageConstraints} from './server-paging.mjs';
 import {createLiveData} from './live-data.mjs';
+import {foodImagePrompt} from './food-assistant-model.mjs';
 
 export async function connect(config) {
   if (!config?.firebase?.projectId) throw Error('Chưa cấu hình Firebase cho web admin.');
@@ -130,6 +131,29 @@ export async function connect(config) {
       if(!confirmed.exists()||confirmed.data().status!==status)throw Error('Trạng thái vừa thay đổi. Hãy tải lại.');
     },
     async config() { const check=session();const s = await getDocFromServer(doc(db,'app_config','runtime'));check();return s.exists() ? s.data() : null; },
+    async foodById(id){
+      if(!/^[a-z0-9-]{1,100}$/.test(id))throw Error('Mã món không hợp lệ.');
+      const check=session(),s=await getDocFromServer(doc(db,'food_catalog',id));check();return s.exists()?{...s.data(),id:s.id}:null;
+    },
+    async analyzeFoodImage(image){
+      const check=session(),uid=auth.currentUser.uid;
+      if(!image||image.mimeType!=='image/jpeg'||typeof image.data!=='string'||image.data.length>4*1024*1024||!/^[A-Za-z0-9+/]+=*$/.test(image.data))throw Error('Ảnh phân tích không hợp lệ.');
+      const role=await getDocFromServer(doc(db,'admin_roles',uid));check();
+      if(role.data()?.enabled!==true)throw Error('Chỉ admin được phân tích ảnh để quản lý danh mục.');
+      const {getAI,getGenerativeModel,GoogleAIBackend,Schema}=await import('https://www.gstatic.com/firebasejs/13.0.0/firebase-ai.js');check();
+      const number=()=>Schema.number({nullable:true});
+      const schema=Schema.object({properties:{kind:Schema.enumString({enum:['label','dish','unknown']}),name:Schema.string(),category:Schema.string(),basis:Schema.enumString({enum:['per_100g','per_serving_g','per_100ml','unknown']}),servingGrams:number(),kcalPer100g:number(),proteinGPer100g:number(),carbsGPer100g:number(),fatGPer100g:number(),fiberGPer100g:number(),sugarGPer100g:number(),sodiumMgPer100g:number(),evidence:Schema.string(),warnings:Schema.array({items:Schema.string()})}});
+      const model=getGenerativeModel(getAI(app,{backend:new GoogleAIBackend()}),{model:'gemini-3.5-flash-lite',systemInstruction:foodImagePrompt,generationConfig:{temperature:0.1,maxOutputTokens:2500,responseMimeType:'application/json',responseSchema:schema}},{timeout:45000});
+      try{
+        const response=await model.generateContent([{text:'Đọc ảnh theo hướng dẫn. Dùng null cho số không đọc được.'},{inlineData:image}]);check();
+        return JSON.parse(response.response.text());
+      }catch(error){
+        check();const message=String(error?.message??'');
+        if(/429|quota|resource.exhausted/i.test(message))throw Error('AI hết hạn mức. Có thể nhập mã vạch hoặc dùng dữ liệu có nguồn; chưa lưu thay đổi.');
+        if(/403|app.check|permission/i.test(message))throw Error('AI chưa cho phép trình duyệt này. Kiểm tra Firebase AI Logic/App Check; vẫn có thể tra mã vạch.');
+        throw Error('Chưa phân tích được ảnh bằng AI. Kiểm tra ảnh/kết nối và cấu hình Gemini rồi thử lại; chưa lưu dữ liệu.');
+      }
+    },
     async registeredAccounts() {
       const check=session();
       const snapshot=await getDocFromServer(doc(db,'admin_statistics','accounts'));
@@ -143,7 +167,7 @@ export async function connect(config) {
     async save(kind, id, payload, reason, expectedVersion) {
       const actorUid = auth.currentUser?.uid;
       const check = session();
-      if(!['food_catalog','exercise_library','account_controls','app_config'].includes(kind) || typeof id!=='string'||id.includes('/'))throw Error('Đối tượng thao tác không hợp lệ.');
+      if(!['food_catalog','exercise_library','account_controls','app_config','workout_programs','workout_movements','quest_templates'].includes(kind) || typeof id!=='string'||id.includes('/'))throw Error('Đối tượng thao tác không hợp lệ.');
       const key = JSON.stringify([actorUid,kind,id,payload,reason,expectedVersion]);
       const audit = pending.get(key) ?? doc(collection(db,'admin_audit'));
       if (pending.size > 100) pending.clear();
@@ -157,7 +181,7 @@ export async function connect(config) {
         if (actualVersion !== expectedVersion) throw Error('Dữ liệu đã được thay đổi. Đóng form, tải lại rồi kiểm tra bản mới trước khi lưu.');
         const metadata = { updatedAt: serverTimestamp(), updatedBy: actorUid, lastAdminOperationId: audit.id };
         const after = { ...before, ...payload, ...metadata };
-        const changes = kind==='exercise_library' && before ? Object.keys(after).filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key])) : changedFields(before,after,kind);
+        const changes = ['exercise_library','workout_programs','workout_movements','quest_templates'].includes(kind) && before ? Object.keys(after).filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key])) : changedFields(before,after,kind);
         // Timestamp sentinels are not the same as the previous server timestamp.
         for (const field of ['updatedAt','lastAdminOperationId']) if (!changes.includes(field)) changes.push(field);
         t.set(target,after);

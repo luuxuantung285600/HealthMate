@@ -64,7 +64,7 @@ function verifyRelease(plan,before,after,actorUid,version){
 function localRelease(){
  const read=p=>JSON.parse(fs.readFileSync(path.join(root,p),'utf8'));
  const release=read('data/food_catalog/photo-release.json'),scope=read('data/food_catalog/photo-coverage-500.json').foods,manifest=read('assets/food_photos/manifest.json');
- validateRelease(release,scope,manifest.photos);
+ validateRelease(release,scope,manifest.photos.filter(p=>release.scopeIds.includes(p.foodId)));
  for(const p of manifest.photos)if(crypto.createHash('sha256').update(fs.readFileSync(path.join(root,p.assetPath))).digest('hex')!==p.sha256)throw Error('Image hash mismatch.');
  return {release,sourceSha256:hash({release,scope,manifest})};
 }

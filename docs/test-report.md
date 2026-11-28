@@ -1,5 +1,85 @@
 # Giai đoạn 10 — Báo cáo kiểm thử và rà soát MVP
 
+## 28/11/2026 — Kiểm tra trước khi đồng bộ GitHub
+
+- Theo yêu cầu đưa code hiện tại lên luuxuantung285600/HealthMate, nhánh đang làm việc codex/nutrition. Bao gồm thay đổi app/admin, ảnh và catalog, nội dung quản trị, calo luyện tập/bước chân cùng các test; không bổ sung tính năng trong lượt đồng bộ.
+- `flutter test --no-pub --concurrency=2 --reporter expanded`: **1.452 qua, 1 skip**, exit 0, **7 phút 42 giây**. Skip là screenshot tùy chọn có sẵn. Log: build/github-upload-20261128-flutter-tests.log.
+- Admin `node --test 'test/*.test.mjs'`: **192/192**, exit 0; `npm run check` qua. Công cụ `node --test 'tool/*.test.cjs'`: **72/72**, exit 0. Logs tương ứng: build/github-upload-20261128-{admin-tests,admin-check,tool-tests}.log.
+- Kiểm tra format 46 Dart file thay đổi: **0 cần định dạng lại**. Diff-check source và index qua. Analyze của cùng trạng thái Dart đã chạy trước khi đồng bộ: **No issues found, 74,8 giây** (build/step-energy-20261128-analyze.log); không chạy lại analyze chỉ vì staging/docs.
+- `node tool/audit_source_secrets.cjs`: quét 990 text file, không có phát hiện theo các mẫu của công cụ. Kiểm tra bổ sung không thấy private key/token/secret nhúng; Google API key chỉ nằm ở cấu hình Firebase client hiện có. Không đưa APK, build logs, node_modules hoặc credential cục bộ vào commit.
+- Chưa build Android do thiếu cấu hình App Check debug đã nêu ở báo cáo bước chân. Không chạy lại Emulator trong lượt upload; đây không phải nghiệm thu Android hay triển khai Firebase/Hosting.
+
+## 28/11/2026 — Bảo trì Giai đoạn 6: bước chân chỉ trừ khi xác nhận
+
+- `flutter test --no-pub --concurrency=2 --reporter expanded test/step_energy_flow_test.dart test/wellness_insights_test.dart test/wellness_expansion_test.dart test/activity_energy_test.dart test/activity_energy_ui_test.dart test/workout_energy_flow_test.dart test/dashboard_test.dart`: **45/45 qua**, exit 0, 20 giây. Log: build/step-energy-20261128-tests.log.
+- Bốn test mới kiểm: xem ước tính/hủy chưa tạo điều chỉnh; xác nhận 200 kcal → ăn 1.200/nạp ròng 1.000/còn 800 so với mục tiêu gốc 1.800; bước tăng không tự đổi khoản đã trừ; từ chối vượt ước tính; cập nhật 250 thay 200 (không thành 450), đồng bộ tổng quan; bỏ trừ trả về ngân sách gốc. Ba điều kiện thiếu baseline/thiếu cân nặng/có nhật ký vận động đều không cho áp dụng. Lượng ăn gốc không đổi.
+- `dart format --output=none --set-exit-if-changed` với energy_panel.dart và step_energy_flow_test.dart: 2 file, 0 thay đổi. `git diff --check` qua. Test mới lượt đầu thiếu field timestamp bắt buộc trong fixture cân nặng; đã bổ sung đúng constructor rồi chạy lại qua, không bỏ assertion.
+- `flutter analyze --no-pub`: **No issues found, 74,8 giây**, exit 0; log build/step-energy-20261128-analyze.log.
+- Không đổi công thức bước, repository, schema hoặc Rules. Không ghi production; không chạy lại toàn bộ Flutter suite. Chưa chạy build Android trong lượt này vì kiểm tra file App Check debug vẫn thiếu; không tạo APK mới và chưa nghiệm thu Android vật lý.
+- Nghiệm thu đề xuất: vào Bước chân, thiết lập cân nặng/độ dài bước/mức bước đã tính sẵn; chọn “Trừ kcal bước chân vào nạp ròng”, kiểm số kcal, tích xác nhận rồi bấm “Xác nhận trừ kcal”. Kiểm tra tổng quan, cập nhật và bỏ trừ. Thiếu baseline thì chỉ xem ước tính, không suy đoán mức nền bằng 0.
+
+## 28/11/2026 — Bảo trì Giai đoạn 6: calo tập và nạp ròng
+
+- Flutter 8 suite liên quan: **58 qua, 1 skip** (screenshot tùy chọn có sẵn), exit 0. Hai suite phiên tập/bố cục bổ sung: **30/30**, exit 0. Test mới kiểm luồng chọn MET → đếm thời gian thực tập → kết thúc → xác nhận → lưu → tổng quan và trường hợp ăn 1.200/tập 200/mục tiêu gốc 1.800/còn 800 kcal.
+- `flutter analyze --no-pub`: **No issues found, 23,9s**, exit 0. Format các file Dart sửa và `git diff --check` qua.
+- `./tool/build_android.ps1`: **không qua bước chuẩn bị**, thiếu `%LOCALAPPDATA%/HealthMate/app-check-debug-token.txt`. Không biên dịch Android, không tạo APK mới và không đổi App Check để vượt blocker. File cấu hình debug VS Code được tài liệu nhắc đến cũng không có trên máy.
+- Không đổi backend/schema/Rules và không ghi production. Chưa test Android thật; không tuyên bố toàn bộ Flutter suite đã chạy lại. Lệnh, log và hướng dẫn nghiệm thu: `docs/workout-energy-2026-11-28.md`.
+
+## 28/11/2026 — Giai đoạn 4: món API và phân trang thực phẩm
+
+- Admin unit/DOM **192/192**, syntax npm check qua; importer **4/4**; Flutter API catalog/visibility/realtime **15/15**; analyze **No issues found, 130,4s**; format/diff-check qua.
+- Admin SDK chạy Auth/Firestore Emulator demo: **12/12**, bao gồm tạo và sửa payload form của món nhập API, giữ ảnh/credit/căn cứ, ẩn và khôi phục. Lượt đầu vượt giới hạn 1.000 biểu thức Rules do field tùy chọn rỗng; builder bỏ field không có dữ liệu rồi chạy lại toàn bộ đạt, không nới Rules hoặc bỏ assertion.
+- Chrome thật bằng adapter local, **8/8 cấu hình** sáng/tối ở 1440/1024/390/320 px; fixture 2.000 hàng kiểm số trang, Enter, lỗi nhập, realtime thu hẹp và tìm kiếm. Harness tổng quát cũ còn kỳ vọng menu/bài tập trước đây nên không qua; không sửa assertion của harness đó để coi là thành công.
+- Production Rules hash khớp source đã test. Readback Firestore: tạo **4 món + 4 audit**, giữ **1.000 cũ**, **883 hiển thị/121 ẩn**, còn thiếu **1.117**. Hosting đọc lại bốn file khớp, giữ 945 file khác/config; ảnh mới là URL nguồn, không build APK.
+- Báo cáo/nguồn/giấy phép/giới hạn và vị trí logs: `docs/api-vietnam-foods-2026-11-28.md`. Chưa nghiệm thu Android vật lý hoặc chạy lại toàn bộ Flutter suite ngoài phần liên quan.
+
+## 19/11/2026 — Audit khả năng chỉnh sửa app từ admin
+
+- Admin unit/DOM177/177; Flutter4 suite24/24 qua theo cấu hình chuẩn;
+  Firebase SDK9/9 + realtime16/16 qua trên demo Auth/Firestore Emulator.
+  Lượt ép cờ admin vào mọi suite:19 qua/5 ca ảnh lỗi do fixture chưa mock
+  runtime; không sửa code/test, chạy lại đúng cấu hình đạt kết quả trên.
+- Snapshot chỉ đọc production1.000 món; preflight form validator1.000/1.000
+  qua, không lưu production. HTTP online xác minh registry379 ảnh/50 động
+  tác đóng gói so với local879/60; ảnh mới và module thumbnail trả404.
+- Phạm vi/ma trận quyền và nội dung còn nằm trong mã nguồn:
+  docs/admin-app-editability-audit-2026-11-19.md. Logs/readback trong
+  build/admin-coverage-audit-20261119/. Không chạy lại toàn bộ Rules/analyze
+  hoặc build Android vì không sửa code; chưa nghiệm thu UI production/thiết
+  bị thật. Không deploy, đổi quyền hoặc ghi dữ liệu production.
+
+## 19/11/2026 — Giai đoạn 4: 500 thực phẩm mới có ảnh
+
+- `flutter test --no-pub --concurrency=2 --reporter expanded`: **1.436 qua,
+  1 skip**, exit 0, 5 phút 40 giây. Ca skip là screenshot tùy chọn có sẵn.
+  `flutter analyze --no-pub`: **No issues found**, 51,4s.
+- `node --test 'tool/*.test.cjs'`: **68/68**; admin-web
+  `node --test 'test/*.test.mjs'`: **177/177**. Kết quả cuối được lưu trong
+  build/catalog-additions-20261119/{flutter,tool,admin}-tests-final.log.
+  Format 8 file Dart sửa: 0 thay đổi; `git diff --check` qua.
+- Flutter lượt đầu: 1.434 qua/1 skip/2 lỗi. Một fixture thiếu giả lập asset
+  mới khi thử fallback; 75 bản USDA SR thiếu dataSource nên được đọc là local.
+  Đã sửa fixture và builder gắn usda cho đủ 129 bản USDA, giữ assertion nghiệp
+  vụ, build lại dữ liệu, chạy lại toàn bộ đạt kết quả trên.
+- Kiểm dữ liệu/ảnh: đúng 500 ID/tên mới; kcal/macro USDA và OFF khớp nguồn;
+  công thức tính lại được theo nguyên liệu/yield. Bản OFF riêng khớp phần
+  OFF trong collective. Loader fallback nguyên tử khi tệp thiếu/hỏng,
+  dòng dinh dưỡng lỗi hoặc ID trùng. Flutter decode đủ 879 ảnh; kiểm hash,
+  bản sao admin và 379 bản ghi manifest cũ không thay đổi đều qua.
+- Firestore review: 500 cũ, 500 tạo, 0 skip/0 conflict. Apply create-only
+  thành công: **500 món + 500 audit**, đọc lại khớp toàn bộ field và timestamp;
+  500 document cũ giữ nguyên cả metadata. Snapshot độc lập sau ghi: 1.000 mục,
+  879 mục có ảnh đủ điều kiện hiển thị, 121 isActive:false; 378 mục legacy
+  không có isActive dùng mặc định hiển thị, không bị ghi lại để chuẩn hóa.
+- Bằng chứng ghi: build/catalog-additions-release-final-20261119/ chứa
+  baseline, manifest, writes, receipt ba batch và kết quả verified;
+  build/catalog-additions-readback-20261119/ chứa snapshot/counts sau ghi.
+  Không retry ghi, không update/delete hoặc đụng dữ liệu users.
+- Không sửa Rules/backend nên không chạy lại Emulator; chưa build Android,
+  deploy Hosting/Functions/Rules hoặc push. Cần rebuild/chạy lại app và tải
+  lại admin local để nhận asset mới. Chi tiết nguồn/giấy phép/giới hạn:
+  docs/catalog-additions-500-2026-11-19.md.
+
 ## 19/11/2026 — Kiểm tra toàn bộ trước bàn giao/Git push
 
 - `flutter test --no-pub --concurrency=2 --reporter expanded`: **1.434 qua,
@@ -4695,3 +4775,114 @@ Log/ảnh: build/female-gif-black-20261118/. Chi tiết:
 [female-gif-black-2026-11-18.md](female-gif-black-2026-11-18.md).
 Không build Flutter/emulator mới (không đổi Dart/backend), không deploy.
 Nguồn 180p và một số vùng trắng khép kín/bóng tư thế còn hạn chế.
+
+
+## 19/11/2026 — Quản trị nội dung và trợ lý nhập món
+
+- `node --test test/*.test.mjs` (admin-web): **190/190**, admin-confirmed.log.
+- `node --run check` (admin-web, Node trong PATH): qua, gồm các module mới.
+- Firebase Auth/Firestore emulator demo + `node --test --test-concurrency=1
+  rules-tests/*.rules.test.cjs`: **186/186**, rules-corrected.log. Có hai UID,
+  guest/unverified, chặn admin đọc nhật ký riêng, audit nguyên tử, validation
+  bước/vòng/target, đủ 60 thành phần và phần tử cuối lỗi. Không production writes.
+- SDK production code trên emulator: **11/11 + realtime 16/16**, sdk-managed.log;
+  thêm lưu/readback managed collections, stream nhận sửa và chặn phiên bản cũ.
+- `flutter analyze --no-pub`: **No issues found**, analyze-release.log.
+- `flutter test --no-pub --concurrency=2 --reporter expanded`: **1.441 qua,
+  1 optional emulator skip**, flutter-verified.log. Sau chỉnh retry và reset session
+  khi route đổi: activity_energy_ui_test, managed_content_test, goals_quest_test
+  **22/22**, flutter-final-targeted.log.
+- `dart format` các file Dart thay đổi, `git diff --check`: qua. Không format lại
+  toàn repo để tránh thay đổi không liên quan.
+- Chrome UI local qua computer-use: mở món theo mã, editor vi chất, chương trình
+  tập/thứ tự/timing. Adapter QA không cho ghi, không dùng tài khoản production.
+- Snapshot 1.000 food_catalog qua form mới: **1.000/1.000**; chỉ validator local,
+  không phải 1.000 lần save hoặc kiểm tải ảnh. food-preflight-new.json.
+- Open Food Facts HTTP thật: barcode 8076809573252 trả sản phẩm, dinh dưỡng và
+  ảnh. off-live-read.json; không ghi catalog.
+- Hosting deploy + Rules thành công. Rules readback trùng SHA-256 source.
+  readback-managed.json: **946/946** tệp khớp. Hotfix nhỏ giữ căn cứ khối lượng
+  riêng khi evidence dài và hủy callback cũ được unit/DOM kiểm lại 190/190,
+  Hosting cuối ở deploy-final.log/readback-final.json.
+- `flutter build apk --debug --no-pub --dart-define-from-file=config/release-candidate.json`:
+  thành công, android-build-direct.log. APK 238.764.412 byte, SHA-256
+  50378557b7828fc239603864748f0166c7cb43f73d7a676b28dbc103f634218b.
+  Chưa cài/nghiệm thu trên thiết bị, chưa ký release. KGP warning còn tồn tại.
+
+Các lỗi ban đầu được giữ log: Rules validation 60 thành phần vượt 1.000 biểu
+thức đã sửa bằng join/split roundtrip + regex; int/newline không lách thành chuỗi.
+Lượt chạy toàn Rules đầu thiếu HEALTHMATE_RULES_FILE cho hai suite cũ và lượt
+song song gặp thiếu bộ nhớ JVM; đã chạy lại tuần tự với đường dẫn đúng và heap
+hữu hạn đạt 186/186. Test timer bắt lỗi FutureProvider làm chậm khởi tạo bộ đếm;
+đã chuyển nguồn workouts sang AsyncValue đồng bộ khi runtime tắt, kiểm lại toàn
+suite đạt 1.441 qua. Không bỏ assertion hoặc che lỗi bằng dữ liệu giả.
+
+**Blocker/giới hạn thật:** build_android.ps1 thiếu App Check debug token local;
+bản build trực tiếp không nhúng token, có thể cần đăng ký token thiết bị sinh.
+Firebase AI Logic getConfig 200, APIs bật, billing vẫn false; generateContent bằng
+CLI OAuth 403. Chưa kiểm thử OCR bằng phiên admin + App Check trong trình duyệt,
+không khẳng định chạy đầu cuối. Ảnh món ăn không cung cấp dinh dưỡng chính xác;
+admin phải đối chiếu nhãn/nguồn. Không bật billing/giảm bảo vệ để vượt lỗi.
+
+
+Xác nhận cuối: Hosting cuối **946/946** tệp khớp byte; Rules production khớp
+hash source. Thử thêm request theo header SDK (API key công khai của app) trả
+**401: Firebase App Check token is invalid**, đúng với request ngoài phiên
+trình duyệt có attestation. Kết quả OAuth 403 trước đó không đủ để kết luận
+provider bị tắt. Chưa nghiệm thu AI/OCR qua phiên admin đã đăng nhập + App Check;
+không bỏ attestation để thử. Không thay đổi cấu hình bảo vệ hoặc billing.
+
+
+## 19/11/2026 — Hoàn tất đợt đồng bộ giao diện đen trắng
+
+1. **Giai đoạn:** polish UI theo yêu cầu, thuộc phạm vi giao diện của giai đoạn
+   tùy chọn 11. Đã hoàn thành; không triển khai thông báo hoặc nghiệp vụ mới.
+2. **Hành vi:** các luồng dùng bảng màu trung tính như trang chủ; bữa ăn dùng
+   icon/tên; biểu đồ, chú giải và bảng dinh dưỡng dùng ba sắc xám thích nghi
+   sáng/tối. Thông báo lỗi và hành động snackbar đã bỏ màu Material mặc định.
+   Ảnh món ăn/GIF và nhận diện Google giữ màu tự nhiên.
+3. **File chính:** app_theme.dart, reference_palette.dart, home_palette.dart,
+   app_meal_visuals.dart; các panel trang chủ/nhật ký/dinh dưỡng/quét mã/báo cáo;
+   premium_screen.dart; test/monochrome_theme_test.dart.
+4. **Kiểm thử thật:** format các file thay đổi; analyze không issue; targeted
+   19/19; full Flutter 1.444 qua, một ca chụp GIF tùy chọn skip mặc định; chạy
+   riêng ca đó với WORKOUT_CAPTURE=true đạt 1/1. APK debug build thành công.
+   Không có lỗi whitespace trong git diff --check. Đã xem ảnh widget render,
+   kiểm tra chữ lớn 2x/màn hình 320px và tương phản sáng/tối.
+5. **Bàn giao:** build/releases/healthmate-monochrome-20261119-debug.apk
+   (238.761.013 byte); SHA-256 trong build/monochrome-ui-20261119/release-manifest.json.
+   Cần cài APK mới; không cần migration, package hay cấu hình Firebase mới.
+6. **Giới hạn:** chưa thử trực tiếp trên điện thoại thật; APK debug, chưa ký
+   release. Cảnh báo KGP tương thích tương lai vẫn có. Các giới hạn nghiệm thu
+   AI/App Check từ đợt admin trước không thay đổi, không thuộc đợt UI này.
+7. **Đề xuất tiếp theo:** nghiệm thu UI trên Android thật. Không tự triển khai.
+
+Chi tiết: [monochrome-ui-2026-11-19.md](monochrome-ui-2026-11-19.md).
+Log/ảnh: build/monochrome-ui-20261119/ (ignored); preview.png gồm 8 màn hình
+thật từ widget renderer, dữ liệu fixture kiểm thử, đã chụp lại trong đợt này.
+
+## 19/11/2026 — Sửa cấu hình chạy VS Code sang điện thoại Android
+
+- **Phạm vi:** sửa công cụ chạy/debug hiện có; không đổi giao diện hoặc nghiệp vụ.
+- **Nguyên nhân:** HealthMate App (Web - Chrome) có deviceId=chrome, ghi đè
+  điện thoại đã chọn trên status bar.
+- **File sửa:** .vscode/launch.json: đưa HealthMate App (Android) lên đầu,
+  dùng thiết bị đang chọn và hai file runtime hiện có. Giữ các cấu hình Web;
+  cấu hình Android dùng token riêng được giữ với tên Android - local App Check token.
+  Mặc định SDK sinh token App Check debug trên thiết bị; không bỏ App Check.
+- **Kiểm tra:** launch JSONC và hai file runtime JSON parse hợp lệ; không có
+  tên cấu hình trùng; git diff --check không lỗi. Chỉ đổi cấu hình IDE nên
+  không chạy lại full Flutter suite; đã build/cài/chạy thật từ VS Code.
+- **Thiết bị thật:** flutter devices nhận AAK AN00 (Android 17, API 37).
+  Đã dừng Web debug, chọn Android và F5 thành công. ADB xác nhận
+  com.example.healthmate/.MainActivity ở foreground, tiến trình đang chạy;
+  APK cập nhật 15:15:08 ngày 19/11/2026 giờ Việt Nam. Phiên debug Android
+  trong VS Code đang hoạt động. Lọc các mẫu lỗi fatal/Firebase phổ biến
+  trong log gần đây không thấy khớp; chưa coi là kiểm thử toàn bộ tính năng.
+- **Người dùng:** giữ HealthMate App (Android) và AAK AN00 rồi bấm F5.
+  Thiết bị debug khác có thể cần đăng ký App Check token riêng; đợt này
+  không thay đổi Firebase Console hoặc phát sinh secret mới.
+- **Giới hạn/tiếp theo:** chưa thử lại từng luồng chức năng trên điện thoại;
+  chỉ đề xuất nghiệm thu khi người dùng yêu cầu, không tự chuyển giai đoạn.
+
+Bằng chứng: build/android-device-run-20261119/verification.json (ignored).

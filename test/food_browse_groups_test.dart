@@ -1,3 +1,4 @@
+import 'support/catalog_assets.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -128,7 +129,10 @@ void main() {
     'all ten groups have bundled foods and All retains the entire catalog',
     () {
       expect(FoodBrowseGroup.values, hasLength(10));
-      expect(foods.where(FoodBrowseGroup.all.allows), hasLength(11361));
+      expect(
+        foods.where(FoodBrowseGroup.all.allows),
+        hasLength(expectedBundledCatalogCount()),
+      );
       for (final group in FoodBrowseGroup.values) {
         expect(foods.where(group.allows), isNotEmpty, reason: group.label);
       }

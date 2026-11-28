@@ -79,7 +79,7 @@ service cloud.firestore {
     function catalogFields() {
       return ['name','alternateNames','category','servingBasis','unit',
         'kcalPer100g','proteinGPer100g','carbsGPer100g','fatGPer100g','fiberGPer100g',
-        'sourceLabel','sourceUrl','isEstimated','isActive','servingLabel','servingGrams','photo','extraNutrientsPer100g'];
+        'sourceLabel','sourceUrl','isEstimated','isActive','servingLabel','servingGrams','photo','extraNutrientsPer100g','barcode','dietaryClass','ingredientNames','ingredientsKnown','nutritionEvidence'];
     }
 
     function photoHttps(url, max) {
@@ -99,10 +99,27 @@ service cloud.firestore {
           && (!('license' in p) || (p.license is string && p.license.size()>0 && p.license.size()<=80)))));
     }
 
+    function validCatalogIngredients(names) {
+      // Round-trip equality rejects non-strings and embedded line separators.
+      // A single regex bounds every entry, avoiding 60 repeated rule branches.
+      return names is list && names.size()<=60
+        && (names.size()==0 || (names.join('\n').split('\n') == names
+          && names.join('\n').matches('[^\n]{1,100}(\n[^\n]{1,100})*')));
+    }
+    function validNutritionEvidence(e) {
+      return e is map && e.keys().hasOnly(['method','basis','note'])
+        && e.method in ['barcode','label','dish','catalog','recipe']
+        && exerciseText(e.basis,160) && exerciseText(e.note,2000);
+    }
     function validAdminFood() {
       let d = request.resource.data;
       return alias(d.name) && aliases(d.alternateNames) && alias(d.category)
         && validCatalogPhoto(d.get('photo',null))
+        && (d.get('barcode',null)==null || (d.barcode is string && d.barcode.matches('([0-9]{8}|[0-9]{12,14})')))
+        && (!('dietaryClass' in d) || d.dietaryClass in ['unknown','vegan','vegetarian','nonVegetarian'])
+        && (!('ingredientNames' in d) || validCatalogIngredients(d.ingredientNames))
+        && (!('ingredientsKnown' in d) || (d.ingredientsKnown is bool && (!d.ingredientsKnown || d.ingredientNames.size()>0)))
+        && (!('nutritionEvidence' in d) || validNutritionEvidence(d.nutritionEvidence))
         && validExtras(d.get('extraNutrientsPer100g',{}))
         && d.get('extraNutrientsPer100g',{}).get('sugar',0) <= 100
         && d.servingBasis == 'per_100g' && d.unit == 'g'
@@ -840,6 +857,76 @@ service cloud.firestore {
         && (steps.size()<5 || exerciseText(steps[4],400)) && (steps.size()<6 || exerciseText(steps[5],400))
         && d.isActive is bool && d.schemaVersion == 1;
     }
+    // Public editorial content; audited admin writes only. No access to user health data.
+    function contentId(id) { return id is string && id.matches('[a-zA-Z0-9_-]{1,100}'); }
+    function validProgram() {
+      let d=request.resource.data;
+      let ids=d.movementIds;
+      return d.keys().hasOnly(['name','subtitle','tag','equipment','movementIds','workSeconds','restSeconds','rounds','isActive','schemaVersion'].concat(adminFields()))
+        && exerciseText(d.name,120) && exerciseText(d.subtitle,300)
+        && exerciseText(d.tag,60) && exerciseText(d.equipment,200)
+        && d.schemaVersion==1 && d.isActive is bool
+        && d.workSeconds is int && d.workSeconds>=10 && d.workSeconds<=120
+        && d.restSeconds is int && d.restSeconds>=5 && d.restSeconds<=120
+        && d.rounds is int && d.rounds>=1 && d.rounds<=4
+        && ids is list && ids.size()>=1 && ids.size()<=16
+        && 5+ids.size()*d.rounds*(d.workSeconds+d.restSeconds)-d.restSeconds<=3600
+        && (ids.size() < 1 || contentId(ids[0]))
+          && (ids.size() < 2 || contentId(ids[1]))
+          && (ids.size() < 3 || contentId(ids[2]))
+          && (ids.size() < 4 || contentId(ids[3]))
+          && (ids.size() < 5 || contentId(ids[4]))
+          && (ids.size() < 6 || contentId(ids[5]))
+          && (ids.size() < 7 || contentId(ids[6]))
+          && (ids.size() < 8 || contentId(ids[7]))
+          && (ids.size() < 9 || contentId(ids[8]))
+          && (ids.size() < 10 || contentId(ids[9]))
+          && (ids.size() < 11 || contentId(ids[10]))
+          && (ids.size() < 12 || contentId(ids[11]))
+          && (ids.size() < 13 || contentId(ids[12]))
+          && (ids.size() < 14 || contentId(ids[13]))
+          && (ids.size() < 15 || contentId(ids[14]))
+          && (ids.size() < 16 || contentId(ids[15]));
+    }
+    function validWorkoutMovement() {
+      let d=request.resource.data;
+      let steps=d.steps;
+      return d.keys().hasOnly(['name','focus','pose','steps','easier','isActive','schemaVersion'].concat(adminFields()))
+        && exerciseText(d.name,120) && exerciseText(d.focus,160) && exerciseText(d.easier,400)
+        && d.schemaVersion==1 && d.isActive is bool
+        && d.pose in ['jack','wallSit','wallPush','crunch','squat','lunge','march','plank','bridge','birdDog','sideLeft','sideRight','calfRaise','hinge']
+        && steps is list && steps.size()>=2 && steps.size()<=6
+        && exerciseText(steps[0],400) && exerciseText(steps[1],400)
+        && (steps.size()<3 || exerciseText(steps[2],400)) && (steps.size()<4 || exerciseText(steps[3],400))
+        && (steps.size()<5 || exerciseText(steps[4],400)) && (steps.size()<6 || exerciseText(steps[5],400));
+    }
+    function validQuestTemplate(id) {
+      let d=request.resource.data;
+      return id in ['meal','water','activity','reflection']
+        && d.keys().hasOnly(['title','description','reason','stepTarget','isActive','schemaVersion'].concat(adminFields()))
+        && exerciseText(d.title,120) && exerciseText(d.description,500) && exerciseText(d.reason,500)
+        && d.schemaVersion==1 && d.isActive is bool && (id!='reflection' || d.isActive==true)
+        && d.stepTarget is int && d.stepTarget>=1 && d.stepTarget<=(id=='water'?250:(id=='activity'?10:1));
+    }
+    function contentAudit(kind,id) {
+      return contentId(id) && audited(kind,id,resource==null?request.resource.data.keys().toSet():request.resource.data.diff(resource.data).affectedKeys());
+    }
+    match /workout_programs/{id} {
+      allow read: if request.auth!=null && request.auth.token.email_verified==true && accountAllowed(request.auth.uid);
+      allow create,update: if validProgram() && contentAudit('workout_programs',id);
+      allow delete: if false;
+    }
+    match /workout_movements/{id} {
+      allow read: if request.auth!=null && request.auth.token.email_verified==true && accountAllowed(request.auth.uid);
+      allow create,update: if validWorkoutMovement() && contentAudit('workout_movements',id);
+      allow delete: if false;
+    }
+    match /quest_templates/{id} {
+      allow read: if request.auth!=null && request.auth.token.email_verified==true && accountAllowed(request.auth.uid);
+      allow create,update: if validQuestTemplate(id) && contentAudit('quest_templates',id);
+      allow delete: if false;
+    }
+
     match /exercise_library/{exerciseId} {
       allow read: if request.auth != null && request.auth.token.email_verified == true && accountAllowed(request.auth.uid);
       allow create: if exerciseId.matches('[a-zA-Z0-9_-]{1,100}') && validExercise()
@@ -918,7 +1005,7 @@ service cloud.firestore {
       allow create: if admin()
         && request.resource.data.keys().hasOnly(['actorUid','entityType','entityId','at','changedFields','reason'])
         && request.resource.data.actorUid==request.auth.uid && request.resource.data.at==request.time
-        && request.resource.data.entityType in ['food_catalog','exercise_library','account_controls','app_config']
+        && request.resource.data.entityType in ['food_catalog','exercise_library','account_controls','app_config','workout_programs','workout_movements','quest_templates']
         && request.resource.data.entityId is string && request.resource.data.entityId.size()>0 && request.resource.data.entityId.size()<=128
         && request.resource.data.changedFields is list && request.resource.data.changedFields.size()>0 && request.resource.data.changedFields.size()<=30
         && request.resource.data.reason is string && request.resource.data.reason.size()>0 && request.resource.data.reason.size()<=200

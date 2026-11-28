@@ -475,3 +475,21 @@ Kiểm tra: `npm test --prefix admin-web`,
 và Firebase adapter QA cục bộ (không production writes):
 `npm run test:exercise-browser --prefix admin-web` (cần Chrome cài sẵn).
 Chi tiết: [báo cáo](../docs/exercisedb-admin-browser-2026-11-19.md).
+
+
+## Trợ lý nhập món và buổi tập/Quest — 19/11/2026
+
+Vào **Quét / tra cứu món** để nhập mã vạch, mở mã món HealthMate hoặc chọn/chụp
+ảnh. Tra mã vạch không cần AI. Phân tích ảnh cần phiên admin xác minh, App Check
+và Firebase AI Logic cho phép. Chỉ gửi ảnh sau đồng ý. Kiểm tra bảng kết quả,
+tích đối chiếu rồi mở form; nhập mã và ảnh minh họa hợp lệ, xác nhận lưu kèm lý do.
+Không tự lưu ảnh gốc. 100 ml cần khối lượng riêng và nguồn; không đoán chỉ số thiếu.
+
+Vào **Buổi tập & Quest** để sửa chương trình, thứ tự động tác, nhịp tập/nghỉ,
+số vòng, hướng dẫn hoặc nội dung/bước gợi ý Quest. Bản mặc định là nội dung hiện
+có; lần lưu đầu tạo override. Ẩn giữ dữ liệu và audit, không xóa nhật ký cũ.
+App phải cài bản hỗ trợ managed content, bật HEALTHMATE_ENABLE_ADMIN_CONTROLS.
+
+Không có CMS bố cục/giao diện/giới thiệu/chính sách theo yêu cầu. Quyền nhật ký
+cá nhân, giao dịch đã xác minh và cấu hình Play/provider không mở rộng.
+[Hướng dẫn và giới hạn AI production](../docs/admin-assisted-management-2026-11-19.md).

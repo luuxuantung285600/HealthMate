@@ -309,19 +309,19 @@ class TimelineNutrition extends StatelessWidget {
         (
           'Đạm',
           AppIcons.zap,
-          HomePalette.protein,
+          HomePalette.macros(context).protein,
           macroAmount(value.proteinG, value.proteinKnown),
         ),
         (
           'Carb',
           AppIcons.wheat,
-          HomePalette.carbs,
+          HomePalette.macros(context).carb,
           macroAmount(value.carbsG, value.carbsKnown),
         ),
         (
           'Chất béo',
           AppIcons.droplet,
-          HomePalette.fat,
+          HomePalette.macros(context).fat,
           macroAmount(value.fatG, value.fatKnown),
         ),
       ])

@@ -267,9 +267,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onViewReport: () => context.go(AppRoutes.progress),
             onViewMeals: () => _viewJournal(day),
             onViewActivity: () => _viewJournal(day),
-            exerciseCalories: completeActivityCalories
-                ? totalCaloriesBurned(activities)
+            exerciseCalories:
+                activityReady &&
+                    (activities.isEmpty ||
+                        activities.any((a) => a.caloriesBurned != null))
+                ? totalCaloriesBurned(
+                    activities.where((a) => a.caloriesBurned != null),
+                  )
                 : null,
+            exerciseCaloriesPartial:
+                activityReady &&
+                !completeActivityCalories &&
+                activities.any((a) => a.caloriesBurned != null),
+            budgetAdjustmentKcal: budget?.adjustmentKcal ?? 0,
             exerciseMinutes: activityReady
                 ? totalActivityMinutes(activities)
                 : null,

@@ -7,3 +7,5 @@
 .food-photo-preview.compact small:empty{display:none}.food-cell{display:flex;gap:12px;align-items:center}
 .food-photo-editor [hidden]{display:none!important}.food-photo-editor select{width:100%;min-height:44px}
 @media(max-width:480px){.food-photo-editor{padding:12px}.food-photo-preview{flex-direction:column;align-items:flex-start}.food-photo-preview.compact{flex-direction:row}.food-photo-preview img{width:120px;height:120px}}
+.food-assistant-preview { object-fit: contain; max-width: 100%; }
+#page-content input[type=file], #page-content input[type=text] { max-width: 100%; }

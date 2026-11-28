@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show GlobalKey, NavigatorState;
+import 'package:flutter/widgets.dart' show GlobalKey, NavigatorState, ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/activity/models/guided_workout.dart';
 import '../../features/activity/presentation/workouts_screen.dart';
+import '../../features/activity/presentation/managed_workout_destination.dart';
 import '../../features/activity/presentation/exercise_library_screen.dart';
-import '../../features/activity/presentation/workout_session_screen.dart';
 import '../../features/auth/presentation/email_verification_screen.dart';
 import '../../features/auth/presentation/session_screen.dart';
 import '../../features/auth/providers/auth_providers.dart';
@@ -196,26 +196,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     // Keep details and the guarded timer full-screen, as before.
                     parentNavigatorKey: rootNavigatorKey,
                     builder: (context, state) {
-                      final workout = GuidedWorkouts.all
-                          .where(
-                            (w) => w.id == state.pathParameters['workoutId'],
-                          )
-                          .firstOrNull;
-                      return workout == null
-                          ? const RouteErrorScreen()
-                          : WorkoutDetailScreen(workout: workout);
+                      return ManagedWorkoutDestination(
+                        key: ValueKey(state.pathParameters['workoutId']),
+                        id: state.pathParameters['workoutId']!,
+                      );
                     },
                     routes: [
                       GoRoute(
                         path: 'session',
                         parentNavigatorKey: rootNavigatorKey,
                         builder: (context, state) {
-                          final workout = GuidedWorkouts.all
-                              .where(
-                                (w) =>
-                                    w.id == state.pathParameters['workoutId'],
-                              )
-                              .firstOrNull;
                           final pace =
                               WorkoutPace.values
                                   .where(
@@ -225,12 +215,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                                   )
                                   .firstOrNull ??
                               WorkoutPace.standard;
-                          return workout == null
-                              ? const RouteErrorScreen()
-                              : WorkoutSessionScreen(
-                                  workout: workout,
-                                  pace: pace,
-                                );
+                          return ManagedWorkoutDestination(
+                            key: ValueKey(
+                              '${state.pathParameters['workoutId']}-${pace.name}',
+                            ),
+                            id: state.pathParameters['workoutId']!,
+                            pace: pace,
+                          );
                         },
                       ),
                     ],

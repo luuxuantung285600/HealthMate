@@ -50,9 +50,9 @@ class _MacroEnergyCardState extends ConsumerState<MacroEnergyCard> {
   }
 
   Color _color(EnergyMacro macro) => switch (macro) {
-    EnergyMacro.carbs => ReferencePalette.carb,
-    EnergyMacro.protein => ReferencePalette.protein,
-    EnergyMacro.fat => ReferencePalette.fat,
+    EnergyMacro.carbs => ReferencePalette.macros(context).carb,
+    EnergyMacro.protein => ReferencePalette.macros(context).protein,
+    EnergyMacro.fat => ReferencePalette.macros(context).fat,
   };
 
   void _select(EnergyMacro? macro) {

@@ -40,21 +40,21 @@ class _MfpMacrosCardState extends State<MfpMacrosCard> {
         totals?.carbsG,
         totals?.carbsKnown ?? false,
         4,
-        ReferencePalette.carb,
+        ReferencePalette.macros(context).carb,
       ),
       (
         'Đạm',
         totals?.proteinG,
         totals?.proteinKnown ?? false,
         4,
-        ReferencePalette.protein,
+        ReferencePalette.macros(context).protein,
       ),
       (
         'Chất béo',
         totals?.fatG,
         totals?.fatKnown ?? false,
         9,
-        ReferencePalette.fat,
+        ReferencePalette.macros(context).fat,
       ),
     ];
     Widget column(int i) {
