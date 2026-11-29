@@ -1,14 +1,17 @@
-import '../../../core/theme/app_icons.dart';
 import 'package:flutter/material.dart';
-import '../../nutrition/models/food_browse_group.dart';
-import '../../nutrition/presentation/food_selection_theme.dart';
-import '../../../core/widgets/help_details.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../nutrition/providers/food_photo_provider.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/router/app_routes.dart';
+import '../../../core/theme/app_icons.dart';
+import '../../../core/widgets/help_details.dart';
+import '../../nutrition/models/food_browse_group.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/models/nutrition_validation.dart';
 import '../../nutrition/presentation/food_nutrition_panel.dart';
 import '../../nutrition/presentation/food_photo_thumbnail.dart';
+import '../../nutrition/presentation/food_selection_theme.dart';
+import '../../nutrition/providers/food_photo_provider.dart';
 import 'food_nutrition_text.dart';
 
 Future<double?> askFoodGrams(
@@ -48,12 +51,17 @@ class FoodPortionDialog extends ConsumerStatefulWidget {
 class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
   late final TextEditingController _amount;
   bool _portions = false;
+  bool _showAllIngredients = false;
   final _form = GlobalKey<FormState>();
+
   @override
   void initState() {
     super.initState();
-    _amount = TextEditingController(text: widget.initial.toString());
+    _amount = TextEditingController(text: _cleanNumber(widget.initial));
   }
+
+  String _cleanNumber(double v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toString();
 
   @override
   void dispose() {
@@ -79,7 +87,7 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
       _portions = portions;
       _amount.text = grams == null
           ? ''
-          : (grams / (portions ? widget.food!.servingGrams! : 1)).toString();
+          : _cleanNumber(grams / (portions ? widget.food!.servingGrams! : 1));
     });
   }
 
@@ -132,6 +140,7 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
     final isDrink = food != null && FoodBrowseGroup.drinks.allows(food);
     final snapshot = widget.snapshot;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final grams = _grams;
     final nutrition = _nutrition(grams);
     final hasPortion = food?.hasValidServing == true;
@@ -142,50 +151,211 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
         '${grams == null || !grams.isFinite ? '—' : foodNumber(grams)} $unit';
     final estimated = food?.isEstimated ?? snapshot?.isEstimated ?? true;
     final recipe = food?.recipeIngredients ?? const <FoodRecipeIngredient>[];
+    final ingredientLabels = recipe.isNotEmpty
+        ? [
+            for (final ing in recipe)
+              nutrition == null
+                  ? ing.name
+                  : '${ing.name} (${foodNumber(ing.gramsPer100gYield * grams! / 100)} g)',
+          ]
+        : (food?.ingredientNames ?? const <String>[]);
+    final visibleIngredients = _showAllIngredients
+        ? ingredientLabels
+        : ingredientLabels.take(4).toList();
+    final purple = isDark ? const Color(0xFFA97DFF) : const Color(0xFF7C4DFF);
+    final pageBg = isDark ? const Color(0xFF100F18) : theme.colorScheme.surface;
+    final surfaceCard = isDark
+        ? const Color(0xFF1B1928)
+        : theme.colorScheme.surfaceContainerLow;
+    final chipBg = isDark
+        ? const Color(0xFF252336)
+        : theme.colorScheme.surfaceContainerHighest;
+
     return Dialog.fullscreen(
-      backgroundColor: theme.colorScheme.surface,
-      child: Scaffold(
-        backgroundColor: theme.colorScheme.surface,
-        appBar: AppBar(
-          backgroundColor: theme.colorScheme.surface,
-          foregroundColor: theme.colorScheme.onSurface,
-          toolbarHeight: MediaQuery.textScalerOf(context).scale(56),
-          leading: IconButton(
-            tooltip: 'Quay lại',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(AppIcons.arrowLeft),
+      backgroundColor: pageBg,
+      child: Form(
+        key: _form,
+        child: Scaffold(
+          backgroundColor: pageBg,
+          appBar: AppBar(
+            backgroundColor: pageBg,
+            foregroundColor: theme.colorScheme.onSurface,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            toolbarHeight: MediaQuery.textScalerOf(context).scale(52),
+            leading: IconButton(
+              tooltip: 'Quay lại',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(AppIcons.chevronLeft, size: 24),
+            ),
+            title: const SizedBox.shrink(),
           ),
-          title: const Text('Chi tiết món'),
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: Row(
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Hủy'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(AppIcons.check),
-                    label: const Text('Xác nhận'),
-                  ),
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: surfaceCard,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.08),
+                  blurRadius: 20,
+                  offset: const Offset(0, -4),
                 ),
               ],
             ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      snapshot != null && snapshot.quantityUnit != 'g'
+                          ? 'Lượng đã ghi'
+                          : 'Khẩu phần tùy chỉnh',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: chipBg,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 78,
+                            child: TextFormField(
+                              key: const ValueKey('meal-grams'),
+                              controller: _amount,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                errorMaxLines: 2,
+                                contentPadding: EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                              ),
+                              onChanged: (_) => setState(() {}),
+                              validator: (_) => _validate(),
+                              onFieldSubmitted: (_) => _submit(),
+                            ),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 22,
+                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                          Expanded(
+                            child: hasPortion
+                                ? InkWell(
+                                    key: const ValueKey('portion-unit'),
+                                    onTap: () => _switchUnit(!_portions),
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                        horizontal: 4,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              _portions
+                                                  ? '${food!.servingLabel ?? 'Khẩu phần'} (${foodNumber(food.servingGrams!)} g)'
+                                                  : 'Gram ($unit)',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            AppIcons.chevronDown,
+                                            size: 18,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                      horizontal: 4,
+                                    ),
+                                    child: Text(
+                                      isDrink
+                                          ? 'Gram ($unit)'
+                                          : 'Khẩu phần ($unit)',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: _submit,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: purple,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text(
+                        'Xác nhận',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: SingleChildScrollView(
-              key: const ValueKey('food-detail-content'),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              child: Form(
-                key: _form,
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: SingleChildScrollView(
+                key: const ValueKey('food-detail-content'),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -194,11 +364,14 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
                         ref.watch(foodPhotoProvider((photoId, name))) !=
                             null) ...[
                       Center(
-                        child: FoodPhotoThumbnail(
-                          key: const ValueKey('portion-food-photo'),
-                          foodId: photoId,
-                          foodName: name,
-                          size: 152,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: FoodPhotoThumbnail(
+                            key: const ValueKey('portion-food-photo'),
+                            foodId: photoId,
+                            foodName: name,
+                            size: 132,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -208,176 +381,209 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
                         name,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '$quantity${estimated ? ' · Ước tính' : ''}',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     if (nutrition != null) ...[
                       FoodNutritionPanel(value: nutrition),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            AppIcons.shieldCheck,
+                            size: 17,
+                            color: isDark
+                                ? const Color(0xFF60A5FA)
+                                : const Color(0xFF2563EB),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Nguồn: ${food?.sourceLabel ?? snapshot?.sourceLabel ?? 'HealthMate'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: isDark
+                                    ? const Color(0xFF60A5FA)
+                                    : const Color(0xFF2563EB),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 16),
-                      TextButton.icon(
-                        key: const ValueKey('show-food-nutrition'),
-                        style: TextButton.styleFrom(
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerLow,
+                      Material(
+                        color: surfaceCard,
+                        borderRadius: BorderRadius.circular(14),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: const ValueKey('show-food-nutrition'),
+                          onTap: () => showFoodNutritionSheet(
+                            context,
+                            value: nutrition,
+                            quantityLabel: quantity,
+                            isEstimated: estimated,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Hiển thị giá trị dinh dưỡng',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: purple,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  AppIcons.chevronDown,
+                                  size: 18,
+                                  color: purple,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        onPressed: () => showFoodNutritionSheet(
-                          context,
-                          value: nutrition,
-                          quantityLabel: quantity,
-                          isEstimated: estimated,
-                        ),
-                        icon: const Icon(AppIcons.chevronDown),
-                        label: const Text('Giá trị dinh dưỡng'),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 24),
                     ],
-                    Text(
-                      snapshot != null && snapshot.quantityUnit != 'g'
-                          ? 'Lượng đã ghi'
-                          : 'Khẩu phần',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                    if (ingredientLabels.isNotEmpty) ...[
+                      Row(
+                        children: [
+                          Text(
+                            'Nguyên liệu',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message:
+                                'Thành phần theo công thức tham khảo dùng để tính dinh dưỡng.',
+                            child: Icon(
+                              AppIcons.info,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (food?.packageLabel != null) ...[
-                      Text(food!.packageLabel!),
-                      if (food.packageLabel!.contains('chưa pha nước'))
-                        const Text(
-                          'Nhập khối lượng gói khô hoặc chọn Khẩu phần để ghi theo gói. '
-                          'Không cộng trọng lượng nước pha; trứng, thịt và rau thêm ghi riêng.',
-                        ),
                       const SizedBox(height: 12),
-                    ],
-                    TextFormField(
-                      key: const ValueKey('meal-grams'),
-                      controller: _amount,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        fillColor: theme.colorScheme.surfaceContainerLow,
-                        labelText: _portions
-                            ? 'Số phần'
-                            : isDrink
-                            ? 'Lượng đã uống'
-                            : 'Lượng đã ăn',
-                        suffixText: _portions ? 'phần' : unit,
-                      ),
-                      onChanged: (_) => setState(() {}),
-                      validator: (_) => _validate(),
-                      onFieldSubmitted: (_) => _submit(),
-                    ),
-                    if (hasPortion) ...[
-                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          ChoiceChip(
-                            label: const Text('Gram'),
-                            selected: !_portions,
-                            onSelected: (_) => _switchUnit(false),
-                          ),
-                          ChoiceChip(
-                            key: const ValueKey('portion-unit'),
-                            label: const Text('Khẩu phần'),
-                            selected: _portions,
-                            onSelected: (_) => _switchUnit(true),
-                          ),
+                          for (final label in visibleIngredients)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: chipBg,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                label,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
-                      if (_portions) ...[
-                        Text(
-                          '1 ${food!.servingLabel} = ${foodNumber(food.servingGrams!)} g',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final count in [0.5, 1.0, 1.5, 2.0])
-                              ActionChip(
-                                label: Text('${foodNumber(count)} phần'),
-                                onPressed: () => setState(() {
-                                  _amount.text = count.toString();
-                                }),
+                      if (ingredientLabels.length > 4) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => setState(
+                              () => _showAllIngredients = !_showAllIngredients,
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: purple,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
                               ),
-                          ],
+                            ),
+                            child: Text(
+                              _showAllIngredients ? 'Thu gọn' : 'Xem thêm',
+                            ),
+                          ),
                         ),
-                        if (grams != null && grams.isFinite)
-                          Text('Tương đương ${foodNumber(grams)} g'),
                       ],
+                      const SizedBox(height: 18),
+                    ],
+                    if (food?.packageLabel != null) ...[
+                      Text(
+                        food!.packageLabel!,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
                     ],
                     if (isDrink) ...[
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Dinh dưỡng tính theo khối lượng g. Có thể dùng khẩu phần cốc nếu nguồn đã cung cấp; không mặc định 1 ml = 1 g. Nước uống hằng ngày ghi riêng ở mục Nước.',
-                      ),
-                    ],
-                    if (food?.servingMetadataInvalid == true)
-                      const Text('Khẩu phần chưa rõ. Hãy nhập số gram đã cân.'),
-                    const SizedBox(height: 20),
-                    if (recipe.isNotEmpty) ...[
                       Text(
-                        'Nguyên liệu tham khảo',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        'Dinh dưỡng tính theo khối lượng g. Nước uống hằng ngày ghi riêng ở mục Nước.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Theo công thức dùng để tính dinh dưỡng. Lượng nguyên liệu trước chế biến '
-                        'được quy đổi theo gram món thành phẩm bạn chọn; cách nấu thực tế có thể khác.',
+                      const SizedBox(height: 12),
+                    ],
+                    if (food?.servingMetadataInvalid == true) ...[
+                      Text(
+                        'Khẩu phần chưa rõ. Hãy nhập số gram đã cân.',
+                        style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 8),
-                      for (final ingredient in recipe) ...[
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 8,
-                          ),
-                          leading:
-                              ref.watch(
-                                    foodPhotoProvider((
-                                      ingredient.foodId,
-                                      ingredient.name,
-                                    )),
-                                  ) ==
-                                  null
-                              ? null
-                              : FoodPhotoThumbnail(
-                                  foodId: ingredient.foodId,
-                                  foodName: ingredient.name,
-                                  size: 56,
-                                ),
-                          title: Text(ingredient.name),
-                          subtitle: Text(
-                            nutrition == null
-                                ? 'Chọn khẩu phần hợp lệ'
-                                : '${foodNumber(ingredient.gramsPer100gYield * grams! / 100)} g',
+                      const SizedBox(height: 12),
+                    ],
+                    Divider(
+                      color: theme.colorScheme.outlineVariant.withValues(
+                        alpha: 0.35,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Thông tin thực phẩm không chính xác?',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          context.push(AppRoutes.support);
+                        },
+                        icon: Icon(
+                          AppIcons.triangleAlert,
+                          size: 17,
+                          color: isDark
+                              ? const Color(0xFF60A5FA)
+                              : const Color(0xFF2563EB),
+                        ),
+                        label: Text(
+                          'Báo lỗi',
+                          style: TextStyle(
+                            color: isDark
+                                ? const Color(0xFF60A5FA)
+                                : const Color(0xFF2563EB),
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const Divider(),
-                      ],
-                    ] else if (food?.ingredientNames.isNotEmpty == true) ...[
-                      Text(
-                        'Thành phần theo nguồn',
-                        style: theme.textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 8),
-                      Text(food!.ingredientNames.join(', ')),
-                      const Text(
-                        'Nguồn chưa có định lượng cho từng nguyên liệu.',
-                      ),
-                    ],
-                    const SizedBox(height: 12),
+                    ),
+                    const SizedBox(height: 8),
                     HelpDetails(
                       title: food?.originalName != null
                           ? 'Tên gốc và nguồn USDA'

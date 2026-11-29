@@ -3,14 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/router/app_routes.dart';
-import '../../../core/utils/local_date_key.dart';
-import '../../../core/widgets/app_card.dart';
 import '../../../core/theme/app_feature_visuals.dart';
+import '../../../core/theme/app_icons.dart';
+import '../../../core/utils/local_date_key.dart';
 import '../../../core/widgets/feature_icon_badge.dart';
 import '../../../core/widgets/feature_page.dart';
-import '../../../core/widgets/tracking_page.dart';
-import '../../../core/widgets/reference_shortcuts.dart';
 import '../../../core/widgets/recorded_sparkline.dart';
+import '../../../core/widgets/reference_shortcuts.dart';
+import '../../../core/widgets/tracking_page.dart';
 import '../../../shared/providers/local_clock_provider.dart';
 import '../../activity/models/activity_log.dart';
 import '../../activity/providers/activity_providers.dart';
@@ -25,6 +25,8 @@ class WellnessHub extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
     final today = localDateOnly(ref.watch(localClockProvider));
     final date = localDateKey(today);
     final steps = ref.watch(stepHistoryProvider);
@@ -42,7 +44,7 @@ class WellnessHub extends ConsumerWidget {
               .fold<Duration?>(null, (value, s) => value ?? s.duration)
         : null;
     String stateLabel(AsyncValue<Object?> state, String empty) => state.hasError
-        ? 'Chưa tải được · xem chi tiết'
+        ? 'Chưa tải được'
         : state.isLoading
         ? 'Đang tải…'
         : empty;
@@ -51,30 +53,33 @@ class WellnessHub extends ConsumerWidget {
       context.go(AppRoutes.journal);
     }
 
+    final waterMl = totalWaterMl(water.value ?? const <WaterLog>[]);
+    final activityMins = totalActivityMinutes(
+      activity.value ?? const <ActivityLog>[],
+    );
+
     final tiles = <Widget>[
       HabitMetricCard(
-        minHeight: 195,
+        minHeight: 176,
         key: const ValueKey('hub-steps'),
         title: 'Bước chân',
         art: 'steps',
         value: step == null ? '—' : format.format(step.steps),
         subtitle: stateLabel(
           steps,
-          step == null
-              ? 'Chưa có bước đã đồng bộ hôm nay'
-              : 'bước đã ghi hôm nay',
+          step == null ? 'Chưa đồng bộ' : 'bước hôm nay',
         ),
         onTap: () => onOpen(2),
         chart: RecordedSparkline(
           values:
               steps.value?.reversed.map((s) => s.steps.toDouble()).toList() ??
               [],
-          color: Theme.of(context).colorScheme.primary,
+          color: AppFeatureVisual.steps.foreground(brightness),
           bars: true,
         ),
       ),
       HabitMetricCard(
-        minHeight: 195,
+        minHeight: 176,
         key: const ValueKey('hub-sleep'),
         title: 'Giấc ngủ',
         art: 'moon',
@@ -84,12 +89,10 @@ class WellnessHub extends ConsumerWidget {
             ? '—'
             : '${lastSleep.inHours}g ${lastSleep.inMinutes % 60}p',
         subtitle: active.hasError
-            ? 'Chưa tải được lần ngủ đang ghi'
+            ? 'Chưa tải được'
             : stateLabel(
                 sleep,
-                lastSleep == null
-                    ? 'Bấm ngủ/dậy hoặc nhập giờ'
-                    : 'giờ · tự ghi nhận',
+                lastSleep == null ? 'Chưa ghi nhận' : 'giấc gần nhất',
               ),
         onTap: () => onOpen(3),
         chart: RecordedSparkline(
@@ -98,28 +101,29 @@ class WellnessHub extends ConsumerWidget {
                   .map((s) => s.duration.inMinutes / 60)
                   .toList() ??
               [],
-          color: Theme.of(context).colorScheme.primary,
+          color: AppFeatureVisual.sleep.foreground(brightness),
           bars: true,
         ),
       ),
       HabitMetricCard(
-        minHeight: 195,
+        minHeight: 176,
         title: 'Nước uống',
         art: 'water',
         value:
             water.isLoading || water.hasError || (water.value?.isEmpty ?? true)
             ? '—'
-            : format.format(totalWaterMl(water.value ?? const <WaterLog>[])),
+            : format.format(waterMl),
         subtitle: stateLabel(
           water,
-          (water.value?.isEmpty ?? true)
-              ? 'Chưa ghi nước hôm nay'
-              : 'ml đã ghi hôm nay',
+          (water.value?.isEmpty ?? true) ? 'Chưa ghi hôm nay' : 'ml hôm nay',
         ),
         onTap: journal,
+        progress: (water.value?.isEmpty ?? true)
+            ? 0
+            : (waterMl / 2000).clamp(0.0, 1.0),
       ),
       HabitMetricCard(
-        minHeight: 195,
+        minHeight: 176,
         title: 'Vận động',
         art: 'activity',
         value:
@@ -127,21 +131,22 @@ class WellnessHub extends ConsumerWidget {
                 activity.hasError ||
                 (activity.value?.isEmpty ?? true)
             ? '—'
-            : format.format(
-                totalActivityMinutes(activity.value ?? const <ActivityLog>[]),
-              ),
+            : format.format(activityMins),
         subtitle: stateLabel(
           activity,
           (activity.value?.isEmpty ?? true)
-              ? 'Chưa ghi vận động hôm nay'
-              : 'phút đã ghi hôm nay',
+              ? 'Chưa ghi hôm nay'
+              : 'phút hôm nay',
         ),
         onTap: journal,
+        progress: (activity.value?.isEmpty ?? true)
+            ? 0
+            : (activityMins / 30).clamp(0.0, 1.0),
       ),
     ];
     return TrackingPage(
       key: const ValueKey('wellness-hub'),
-      headerHeight: 90,
+      headerHeight: 88,
       showProfileAvatar: !context.canPop(),
       header: Row(
         children: [
@@ -157,11 +162,17 @@ class WellnessHub extends ConsumerWidget {
               children: [
                 Text(
                   'Thói quen của bạn',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                  ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   DateFormat('EEEE, dd/MM', 'vi').format(today),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -189,12 +200,14 @@ class WellnessHub extends ConsumerWidget {
             );
           },
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 24),
         Text(
           'Thói quen & kế hoạch',
-          style: Theme.of(context).textTheme.titleLarge,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         ReferenceShortcuts(
           entries: [
             (
@@ -250,55 +263,117 @@ class HabitMetricCard extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.chart,
-    this.minHeight = 192,
+    this.progress,
+    this.minHeight = 176,
     super.key,
   });
   final String title, art, value, subtitle;
   final VoidCallback onTap;
   final Widget? chart;
+  final double? progress;
   final double minHeight;
+
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(minHeight: minHeight),
-    child: AppCard(
-      padding: const EdgeInsets.all(13),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              FeatureIconBadge(AppFeatureVisual.fromArtwork(art)),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.bodyMedium,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final visual = AppFeatureVisual.fromArtwork(art);
+    final accent = visual.foreground(brightness);
+    final cardBg = isDark ? const Color(0xFF191826) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.black.withValues(alpha: 0.06);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Material(
+        color: cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: borderColor),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    FeatureIconBadge(visual, size: 36),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      AppIcons.chevronRight,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.6,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              fontSize: 27,
-              height: 1.2,
-              fontWeight: FontWeight.w400,
+                const SizedBox(height: 16),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontSize: 26,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (chart != null)
+                  chart!
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: (progress ?? 0).clamp(0.0, 1.0),
+                      minHeight: 5,
+                      backgroundColor: accent.withValues(
+                        alpha: isDark ? 0.16 : 0.12,
+                      ),
+                      valueColor: AlwaysStoppedAnimation<Color>(accent),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontSize: 11,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          chart ?? const SizedBox(height: 28),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

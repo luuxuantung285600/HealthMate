@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/food_scanner/presentation/barcode_scanner_screen.dart';
+import '../../features/journal/presentation/wao_log_meal_screen.dart';
 import '../../features/journal/providers/journal_date_provider.dart';
 import '../../features/journal/providers/journal_quick_action_provider.dart';
 import '../router/app_routes.dart';
@@ -22,10 +24,17 @@ Color _destinationColor(int branch, Brightness brightness) => switch (branch) {
         : const Color(0xFF14161F),
 };
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({required this.navigationShell, super.key});
 
   final StatefulNavigationShell navigationShell;
+
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  bool _quickAddOpen = false;
 
   static const _visibleDestinations = [
     (
@@ -59,73 +68,76 @@ class AppShell extends ConsumerWidget {
   ];
 
   void _selectBranch(int branch) {
-    navigationShell.goBranch(
+    if (_quickAddOpen) setState(() => _quickAddOpen = false);
+    widget.navigationShell.goBranch(
       branch,
-      initialLocation: branch == navigationShell.currentIndex,
+      initialLocation: branch == widget.navigationShell.currentIndex,
     );
   }
 
-  void _runJournalAction(WidgetRef ref, JournalQuickAction action) {
-    final day = navigationShell.currentIndex <= 1
+  void _closeQuickAdd() {
+    if (_quickAddOpen) setState(() => _quickAddOpen = false);
+  }
+
+  void _toggleQuickAdd() {
+    setState(() => _quickAddOpen = !_quickAddOpen);
+  }
+
+  void _runJournalAction(JournalQuickAction action) {
+    final day = widget.navigationShell.currentIndex <= 1
         ? ref.read(journalDateProvider)
         : DateTime.now();
     ref.read(journalDateProvider.notifier).select(day);
-    navigationShell.goBranch(1);
+    widget.navigationShell.goBranch(1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(journalQuickActionProvider.notifier).request(action);
     });
   }
 
-  void _openQuickAddSheet(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      showDragHandle: false,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => _QuickAddSheet(
-        onAddMeal: () {
-          Navigator.of(sheetContext).pop();
-          _runJournalAction(ref, JournalQuickAction.addMeal);
-        },
-        onScanBarcode: () {
-          Navigator.of(sheetContext).pop();
-          _runJournalAction(ref, JournalQuickAction.scanBarcode);
-        },
-        onScanPhoto: () {
-          Navigator.of(sheetContext).pop();
-          _runJournalAction(ref, JournalQuickAction.scanFood);
-        },
-        onAskAi: () {
-          Navigator.of(sheetContext).pop();
-          context.push(AppRoutes.chat);
-        },
-        onAddWater: () {
-          Navigator.of(sheetContext).pop();
-          _runJournalAction(ref, JournalQuickAction.addWater);
-        },
-        onRecipeSuggest: () {
-          Navigator.of(sheetContext).pop();
-          context.push(AppRoutes.chat);
-        },
-        onAddActivity: () {
-          Navigator.of(sheetContext).pop();
-          _runJournalAction(ref, JournalQuickAction.addActivity);
-        },
-        onWeight: () {
-          Navigator.of(sheetContext).pop();
-          context.push(AppRoutes.progress);
-        },
-        onCreateFood: () {
-          Navigator.of(sheetContext).pop();
-          context.push(AppRoutes.foodLibrary);
-        },
+  void _openDirectScanner(WaoScanMode mode) {
+    _closeQuickAdd();
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BarcodeScannerScreen(mode: mode, directSave: true),
       ),
     );
   }
 
+  void _openWaoLogMeal({int initialTab = 0}) {
+    _closeQuickAdd();
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WaoLogMealScreen(initialTab: initialTab),
+      ),
+    );
+  }
+
+  Widget _buildQuickAddPanel() => _QuickAddSheet(
+    onAddMeal: () => _openWaoLogMeal(initialTab: 0),
+    onScanBarcode: () => _openDirectScanner(WaoScanMode.barcode),
+    onScanPhoto: () => _openDirectScanner(WaoScanMode.foodPhoto),
+    onAskAi: () {
+      _closeQuickAdd();
+      context.push(AppRoutes.chat);
+    },
+    onAddWater: () {
+      _closeQuickAdd();
+      _runJournalAction(JournalQuickAction.addWater);
+    },
+    onAddActivity: () {
+      _closeQuickAdd();
+      _runJournalAction(JournalQuickAction.addActivity);
+    },
+    onWeight: () {
+      _closeQuickAdd();
+      context.push(AppRoutes.progress);
+    },
+    onCreateFood: () => _openWaoLogMeal(initialTab: 1),
+  );
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final navigationShell = widget.navigationShell;
     return Theme(
       data: navigationShell.currentIndex == 0
           ? HomePalette.of(context)
@@ -139,64 +151,110 @@ class AppShell extends ConsumerWidget {
           );
           return Scaffold(
             extendBody: !showRail,
-            body: SafeArea(
-              bottom: showRail,
-              child: Row(
-                children: [
-                  if (showRail) ...[
-                    NavigationRail(
-                      selectedIndex: visibleIndex < 0 ? null : visibleIndex,
-                      onDestinationSelected: (index) =>
-                          _selectBranch(_visibleDestinations[index].branch),
-                      labelType: NavigationRailLabelType.all,
-                      leading: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.lg,
-                        ),
-                        child: Column(
-                          children: [
-                            const Icon(AppIcons.brand, size: 32),
-                            const SizedBox(height: AppSpacing.lg),
-                            FloatingActionButton.small(
-                              key: const ValueKey('quick-add-menu'),
-                              heroTag: 'quick-add-rail',
-                              tooltip: 'Thêm nhanh',
-                              onPressed: () => _openQuickAddSheet(context, ref),
-                              child: const Icon(AppIcons.plus),
+            body: Stack(
+              children: [
+                SafeArea(
+                  bottom: showRail,
+                  child: Row(
+                    children: [
+                      if (showRail) ...[
+                        NavigationRail(
+                          selectedIndex: visibleIndex < 0 ? null : visibleIndex,
+                          onDestinationSelected: (index) => _selectBranch(
+                            _visibleDestinations[index].branch,
+                          ),
+                          labelType: NavigationRailLabelType.all,
+                          leading: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.lg,
                             ),
-                          ],
-                        ),
-                      ),
-                      destinations: [
-                        for (final destination in _visibleDestinations)
-                          NavigationRailDestination(
-                            icon: Icon(destination.icon),
-                            selectedIcon: Icon(
-                              destination.selected,
-                              color: _destinationColor(
-                                destination.branch,
-                                Theme.of(context).brightness,
-                              ),
-                            ),
-                            label: Text(
-                              destination.label,
-                              style: destination.branch == currentBranch
-                                  ? TextStyle(
-                                      color: _destinationColor(
-                                        destination.branch,
-                                        Theme.of(context).brightness,
-                                      ),
-                                    )
-                                  : null,
+                            child: Column(
+                              children: [
+                                const Icon(AppIcons.brand, size: 32),
+                                const SizedBox(height: AppSpacing.lg),
+                                FloatingActionButton.small(
+                                  key: const ValueKey('quick-add-menu'),
+                                  heroTag: 'quick-add-rail',
+                                  tooltip: 'Thêm nhanh',
+                                  onPressed: _toggleQuickAdd,
+                                  child: AnimatedRotation(
+                                    turns: _quickAddOpen ? 0.125 : 0.0,
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOutCubic,
+                                    child: const Icon(AppIcons.plus),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                          destinations: [
+                            for (final destination in _visibleDestinations)
+                              NavigationRailDestination(
+                                icon: Icon(destination.icon),
+                                selectedIcon: Icon(
+                                  destination.selected,
+                                  color: _destinationColor(
+                                    destination.branch,
+                                    Theme.of(context).brightness,
+                                  ),
+                                ),
+                                label: Text(
+                                  destination.label,
+                                  style: destination.branch == currentBranch
+                                      ? TextStyle(
+                                          color: _destinationColor(
+                                            destination.branch,
+                                            Theme.of(context).brightness,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
                       ],
+                      Expanded(child: navigationShell),
+                    ],
+                  ),
+                ),
+                // Animated dim scrim + Quick-Add card floating right above navbar (Image 1)
+                if (_quickAddOpen)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      onTap: _closeQuickAdd,
+                      child: AnimatedOpacity(
+                        opacity: _quickAddOpen ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 200),
+                        child: ColoredBox(
+                          color: Colors.black.withValues(alpha: 0.56),
+                        ),
+                      ),
                     ),
-                    const VerticalDivider(width: 1),
-                  ],
-                  Expanded(child: navigationShell),
-                ],
-              ),
+                  ),
+                Positioned(
+                  left: showRail ? 88 : 0,
+                  right: 0,
+                  bottom: showRail ? 12 : 84 + MediaQuery.paddingOf(context).bottom,
+                  child: IgnorePointer(
+                    ignoring: !_quickAddOpen,
+                    child: AnimatedOpacity(
+                      opacity: _quickAddOpen ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 180),
+                      child: AnimatedSlide(
+                        offset: _quickAddOpen
+                            ? Offset.zero
+                            : const Offset(0, 0.12),
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: _quickAddOpen
+                            ? _buildQuickAddPanel()
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             bottomNavigationBar: showRail
                 ? null
@@ -204,7 +262,8 @@ class AppShell extends ConsumerWidget {
                     currentBranch: currentBranch,
                     destinations: _visibleDestinations,
                     onSelect: _selectBranch,
-                    onQuickAdd: () => _openQuickAddSheet(context, ref),
+                    onQuickAdd: _toggleQuickAdd,
+                    quickAddOpen: _quickAddOpen,
                   ),
           );
         },
@@ -222,6 +281,7 @@ class _FloatingNavigationBar extends StatelessWidget {
     required this.destinations,
     required this.onSelect,
     required this.onQuickAdd,
+    this.quickAddOpen = false,
   });
 
   final int currentBranch;
@@ -237,6 +297,7 @@ class _FloatingNavigationBar extends StatelessWidget {
   destinations;
   final ValueChanged<int> onSelect;
   final VoidCallback onQuickAdd;
+  final bool quickAddOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -350,9 +411,10 @@ class _FloatingNavigationBar extends StatelessWidget {
                             Expanded(
                               child: _NavigationButton(
                                 key: const ValueKey('quick-add-menu'),
-                                label: 'Thêm món',
+                                label: quickAddOpen ? 'Đóng' : 'Thêm món',
                                 icon: AppIcons.plusBold,
                                 selected: false,
+                                rotatedOpen: quickAddOpen,
                                 actionColor: AppFeatureVisual.nutrition
                                     .foreground(theme.brightness),
                                 onTap: onQuickAdd,
@@ -395,6 +457,7 @@ class _NavigationButton extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.rotatedOpen = false,
     this.actionColor,
     this.selectedColor,
     super.key,
@@ -403,6 +466,7 @@ class _NavigationButton extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool selected;
+  final bool rotatedOpen;
   final VoidCallback onTap;
   final Color? actionColor;
   final Color? selectedColor;
@@ -465,7 +529,6 @@ class _NavigationButton extends StatelessWidget {
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        // Subtle top-left liquid glass lens reflection on '+' orb
                         Positioned(
                           top: 3,
                           left: 7,
@@ -487,12 +550,17 @@ class _NavigationButton extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Icon(
-                          icon,
-                          size: 24,
-                          color: isDark
-                              ? const Color(0xFF12141C)
-                              : Colors.white,
+                        AnimatedRotation(
+                          turns: rotatedOpen ? 0.125 : 0.0,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: Icon(
+                            icon,
+                            size: 24,
+                            color: isDark
+                                ? const Color(0xFF12141C)
+                                : Colors.white,
+                          ),
                         ),
                       ],
                     ),
@@ -646,7 +714,6 @@ class _QuickAddSheet extends StatelessWidget {
     required this.onScanPhoto,
     required this.onAskAi,
     required this.onAddWater,
-    required this.onRecipeSuggest,
     required this.onAddActivity,
     required this.onWeight,
     required this.onCreateFood,
@@ -657,7 +724,6 @@ class _QuickAddSheet extends StatelessWidget {
   final VoidCallback onScanPhoto;
   final VoidCallback onAskAi;
   final VoidCallback onAddWater;
-  final VoidCallback onRecipeSuggest;
   final VoidCallback onAddActivity;
   final VoidCallback onWeight;
   final VoidCallback onCreateFood;
@@ -721,7 +787,10 @@ class _QuickAddSheet extends StatelessWidget {
                         child: _QuickAddColorTile(
                           key: const ValueKey('quick-add-photo'),
                           color: const Color(0xFF66C46B),
-                          icon: AppIcons.sparklesFill,
+                          customIcon: const _CameraScanIcon(
+                            color: Color(0xFF141418),
+                            size: 26,
+                          ),
                           label: 'Nhận diện\nmón ăn',
                           onTap: onScanPhoto,
                         ),
@@ -731,7 +800,7 @@ class _QuickAddSheet extends StatelessWidget {
                         child: _QuickAddColorTile(
                           key: const ValueKey('quick-add-ai'),
                           color: const Color(0xFFF18374),
-                          icon: AppIcons.botMessageSquare,
+                          icon: AppIcons.sparklesFill,
                           label: 'Hỏi trợ lý\nAI',
                           onTap: onAskAi,
                         ),
@@ -739,7 +808,7 @@ class _QuickAddSheet extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  // 2-column action cards (without "Tạo công thức" & "Chỉ số sức khỏe")
+                  // 2x2 action cards — uniform height so all 4 cards align perfectly
                   Row(
                     children: [
                       Expanded(
@@ -757,15 +826,14 @@ class _QuickAddSheet extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _QuickAddActionCard(
-                          key: const ValueKey('quick-add-recipe-suggest'),
+                          key: const ValueKey('quick-add-create-food'),
                           background: cardBg,
-                          icon: AppIcons.sparklesFill,
+                          icon: AppIcons.bowlFood,
                           iconColor: isDark
-                              ? const Color(0xFFA97DFF)
-                              : const Color(0xFF7C4DFF),
-                          label: 'Gợi ý công thức',
-                          badge: 'BETA',
-                          onTap: onRecipeSuggest,
+                              ? const Color(0xFFF5B433)
+                              : const Color(0xFFD98A00),
+                          label: 'Tạo thực phẩm',
+                          onTap: onCreateFood,
                         ),
                       ),
                     ],
@@ -777,10 +845,13 @@ class _QuickAddSheet extends StatelessWidget {
                         child: _QuickAddActionCard(
                           key: const ValueKey('quick-add-activity'),
                           background: cardBg,
-                          icon: AppIcons.flameFill,
-                          iconColor: isDark
-                              ? const Color(0xFFFB923C)
-                              : const Color(0xFFEA580C),
+                          customIcon: _ActivityChecklistIcon(
+                            color: isDark
+                                ? const Color(0xFFFB923C)
+                                : const Color(0xFFEA580C),
+                            cutoutColor: cardBg,
+                            size: 24,
+                          ),
                           label: 'Ghi lại hoạt động',
                           onTap: onAddActivity,
                         ),
@@ -790,47 +861,20 @@ class _QuickAddSheet extends StatelessWidget {
                         child: _QuickAddActionCard(
                           key: const ValueKey('quick-add-weight'),
                           background: cardBg,
-                          icon: AppIcons.scale,
-                          iconColor: isDark
-                              ? const Color(0xFF4ADE80)
-                              : const Color(0xFF16A34A),
+                          customIcon: _WeightScaleIcon(
+                            color: isDark
+                                ? const Color(0xFF4ADE80)
+                                : const Color(0xFF16A34A),
+                            cutoutColor: cardBg,
+                            size: 23,
+                          ),
                           label: 'Cân nặng',
                           onTap: onWeight,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _QuickAddActionCard(
-                    key: const ValueKey('quick-add-create-food'),
-                    background: cardBg,
-                    icon: AppIcons.bowlFood,
-                    iconColor: isDark
-                        ? const Color(0xFFF5B433)
-                        : const Color(0xFFD98A00),
-                    label: 'Tạo thực phẩm',
-                    onTap: onCreateFood,
-                  ),
                 ],
-              ),
-            ),
-            // Centered circular close button
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: Material(
-                color: const Color(0xFF9C72FF),
-                shape: const CircleBorder(),
-                elevation: 4,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: const ValueKey('quick-add-close'),
-                  onTap: () => Navigator.of(context).pop(),
-                  child: const SizedBox(
-                    width: 54,
-                    height: 54,
-                    child: Icon(AppIcons.x, color: Colors.white, size: 24),
-                  ),
-                ),
               ),
             ),
           ],
@@ -843,14 +887,16 @@ class _QuickAddSheet extends StatelessWidget {
 class _QuickAddColorTile extends StatelessWidget {
   const _QuickAddColorTile({
     required this.color,
-    required this.icon,
+    this.icon,
+    this.customIcon,
     required this.label,
     required this.onTap,
     super.key,
   });
 
   final Color color;
-  final IconData icon;
+  final IconData? icon;
+  final Widget? customIcon;
   final String label;
   final VoidCallback onTap;
 
@@ -870,7 +916,10 @@ class _QuickAddColorTile extends StatelessWidget {
               color: color,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, color: const Color(0xFF141418), size: 25),
+            alignment: Alignment.center,
+            child:
+                customIcon ??
+                Icon(icon, color: const Color(0xFF141418), size: 25),
           ),
           const SizedBox(height: 8),
           Text(
@@ -892,79 +941,319 @@ class _QuickAddColorTile extends StatelessWidget {
 class _QuickAddActionCard extends StatelessWidget {
   const _QuickAddActionCard({
     required this.background,
-    required this.icon,
-    required this.iconColor,
+    this.icon,
+    this.iconColor,
+    this.customIcon,
     required this.label,
     required this.onTap,
-    this.badge,
     super.key,
   });
 
   final Color background;
-  final IconData icon;
-  final Color iconColor;
+  final IconData? icon;
+  final Color? iconColor;
+  final Widget? customIcon;
   final String label;
-  final String? badge;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     return Material(
       color: background,
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          child: Row(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Icon(icon, color: iconColor, size: 23),
-                  if (badge != null)
-                    Positioned(
-                      right: -12,
-                      top: -10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.white : const Color(0xFF141418),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          badge!,
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
-                            color: isDark ? const Color(0xFF141418) : Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+        child: SizedBox(
+          height: 66,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: Center(
+                    child:
+                        customIcon ??
+                        Icon(icon, color: iconColor, size: 23),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Camera inside 4 corner viewfinder brackets (matching user reference image 3).
+class _CameraScanIcon extends StatelessWidget {
+  const _CameraScanIcon({required this.color, this.size = 26});
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _CameraScanPainter(color)),
+  );
+}
+
+class _CameraScanPainter extends CustomPainter {
+  const _CameraScanPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.085
+      ..strokeCap = StrokeCap.square
+      ..strokeJoin = StrokeJoin.round;
+
+    final c = w * 0.22;
+    // 4 crisp corner brackets
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, c)
+        ..lineTo(0, 0)
+        ..lineTo(c, 0),
+      stroke,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - c, 0)
+        ..lineTo(w, 0)
+        ..lineTo(w, c),
+      stroke,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, h - c)
+        ..lineTo(0, h)
+        ..lineTo(c, h),
+      stroke,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - c, h)
+        ..lineTo(w, h)
+        ..lineTo(w, h - c),
+      stroke,
+    );
+
+    // Camera body with raised top bump
+    final camPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.08
+      ..strokeJoin = StrokeJoin.round;
+    final camPath = Path()
+      ..moveTo(w * 0.19, h * 0.37)
+      ..lineTo(w * 0.33, h * 0.37)
+      ..lineTo(w * 0.39, h * 0.26)
+      ..lineTo(w * 0.61, h * 0.26)
+      ..lineTo(w * 0.67, h * 0.37)
+      ..lineTo(w * 0.81, h * 0.37)
+      ..quadraticBezierTo(w * 0.86, h * 0.37, w * 0.86, h * 0.44)
+      ..lineTo(w * 0.86, h * 0.72)
+      ..quadraticBezierTo(w * 0.86, h * 0.78, w * 0.80, h * 0.78)
+      ..lineTo(w * 0.20, h * 0.78)
+      ..quadraticBezierTo(w * 0.14, h * 0.78, w * 0.14, h * 0.72)
+      ..lineTo(w * 0.14, h * 0.44)
+      ..quadraticBezierTo(w * 0.14, h * 0.37, w * 0.19, h * 0.37)
+      ..close();
+    canvas.drawPath(camPath, camPaint);
+
+    // Lens circle
+    canvas.drawCircle(Offset(w * 0.50, h * 0.57), w * 0.135, camPaint);
+  }
+
+  @override
+  bool shouldRepaint(_CameraScanPainter old) => old.color != color;
+}
+
+/// Bathroom body-weight scale icon (matching user reference image 4).
+class _WeightScaleIcon extends StatelessWidget {
+  const _WeightScaleIcon({
+    required this.color,
+    required this.cutoutColor,
+    this.size = 23,
+  });
+  final Color color;
+  final Color cutoutColor;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _WeightScalePainter(color, cutoutColor)),
+  );
+}
+
+class _WeightScalePainter extends CustomPainter {
+  const _WeightScalePainter(this.color, this.cutoutColor);
+  final Color color, cutoutColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.085;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final cut = Paint()
+      ..color = cutoutColor
+      ..style = PaintingStyle.fill;
+    final cutStroke = Paint()
+      ..color = cutoutColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.065
+      ..strokeCap = StrokeCap.round;
+
+    // Outer rounded square body
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.06, h * 0.06, w * 0.88, h * 0.88),
+        Radius.circular(w * 0.18),
+      ),
+      stroke,
+    );
+
+    // Fan-shaped dial window
+    final dial = Path()
+      ..moveTo(w * 0.23, h * 0.36)
+      ..quadraticBezierTo(w * 0.50, h * 0.20, w * 0.77, h * 0.36)
+      ..lineTo(w * 0.67, h * 0.56)
+      ..quadraticBezierTo(w * 0.50, h * 0.48, w * 0.33, h * 0.56)
+      ..close();
+    canvas.drawPath(dial, fill);
+
+    // Tick marks inside dial
+    for (final dx in [-0.14, 0.0, 0.14]) {
+      canvas.drawLine(
+        Offset(w * (0.50 + dx), h * 0.31),
+        Offset(w * (0.50 + dx * 0.85), h * 0.38),
+        cutStroke,
+      );
+    }
+
+    // Center triangular pointer needle
+    final needle = Path()
+      ..moveTo(w * 0.50, h * 0.39)
+      ..lineTo(w * 0.55, h * 0.54)
+      ..lineTo(w * 0.45, h * 0.54)
+      ..close();
+    canvas.drawPath(needle, cut);
+  }
+
+  @override
+  bool shouldRepaint(_WeightScalePainter old) =>
+      old.color != color || old.cutoutColor != cutoutColor;
+}
+
+/// Activity checklist with clock badge icon (matching user reference image 5).
+class _ActivityChecklistIcon extends StatelessWidget {
+  const _ActivityChecklistIcon({
+    required this.color,
+    required this.cutoutColor,
+    this.size = 24,
+  });
+  final Color color;
+  final Color cutoutColor;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _ActivityChecklistPainter(color, cutoutColor)),
+  );
+}
+
+class _ActivityChecklistPainter extends CustomPainter {
+  const _ActivityChecklistPainter(this.color, this.cutoutColor);
+  final Color color, cutoutColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.08
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final cutStroke = Paint()
+      ..color = cutoutColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.08
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Rounded document frame (open at bottom-right for clock badge)
+    final doc = Path()
+      ..moveTo(w * 0.52, h * 0.88)
+      ..lineTo(w * 0.18, h * 0.88)
+      ..quadraticBezierTo(w * 0.08, h * 0.88, w * 0.08, h * 0.78)
+      ..lineTo(w * 0.08, h * 0.18)
+      ..quadraticBezierTo(w * 0.08, h * 0.08, w * 0.18, h * 0.08)
+      ..lineTo(w * 0.66, h * 0.08)
+      ..quadraticBezierTo(w * 0.76, h * 0.08, w * 0.76, h * 0.18)
+      ..lineTo(w * 0.76, h * 0.46);
+    canvas.drawPath(doc, stroke);
+
+    // 3 bullet dots + lines
+    final ys = [0.28, 0.48, 0.68];
+    final lineEnds = [0.60, 0.50, 0.48];
+    for (var i = 0; i < 3; i++) {
+      canvas.drawCircle(Offset(w * 0.24, h * ys[i]), w * 0.045, fill);
+      canvas.drawLine(
+        Offset(w * 0.36, h * ys[i]),
+        Offset(w * lineEnds[i], h * ys[i]),
+        stroke,
+      );
+    }
+
+    // Solid clock circle at bottom-right
+    final clockCenter = Offset(w * 0.74, h * 0.74);
+    canvas.drawCircle(clockCenter, w * 0.22, fill);
+    canvas.drawPath(
+      Path()
+        ..moveTo(clockCenter.dx, clockCenter.dy - w * 0.10)
+        ..lineTo(clockCenter.dx, clockCenter.dy + w * 0.02)
+        ..lineTo(clockCenter.dx + w * 0.09, clockCenter.dy + w * 0.02),
+      cutStroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ActivityChecklistPainter old) =>
+      old.color != color || old.cutoutColor != cutoutColor;
 }

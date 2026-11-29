@@ -61,7 +61,26 @@ class HomeDaySelector extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final scale = MediaQuery.textScalerOf(context).scale(1);
-              final circleSize = math.max(44.0, 30 * scale);
+              final fitsAllSeven = scale <= 1.25 && constraints.maxWidth >= 260;
+              if (fitsAllSeven) {
+                final slotWidth = constraints.maxWidth / 7;
+                final circleSize = (slotWidth - 6).clamp(34.0, 44.0);
+                return Row(
+                  children: [
+                    for (var i = 0; i < 7; i++)
+                      Expanded(
+                        child: _dayButton(
+                          context,
+                          DateTime(monday.year, monday.month, monday.day + i),
+                          i,
+                          slotWidth,
+                          circleSize,
+                        ),
+                      ),
+                  ],
+                );
+              }
+              final circleSize = math.max(42.0, 30 * scale);
               final itemWidth = math.max(
                 constraints.maxWidth / 7,
                 circleSize + 6,

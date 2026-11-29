@@ -7,6 +7,7 @@ import '../../../../core/theme/app_feature_visuals.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/information_button.dart';
+import '../../../journal/presentation/journal_nutrition_overview.dart';
 import '../../../nutrition/models/nutrition_models.dart';
 import '../../../nutrition_targets/models/nutrition_target.dart';
 import '../../models/calorie_ring_data.dart';
@@ -66,28 +67,32 @@ class MfpCaloriesCard extends StatelessWidget {
       totals: nutritionTotals,
     );
 
+    final brightness = theme.brightness;
     final macroRows = [
       (
         label: 'Đạm',
+        icon: AppIcons.zapFill,
         value: nutritionTotals?.proteinKnown == true
             ? nutritionTotals?.proteinG
             : null,
         goal: nutritionTarget?.proteinGTarget,
-        color: HomeMacroColors.protein,
+        color: JournalMacroColors.protein(brightness),
       ),
       (
         label: 'Tinh bột',
+        icon: AppIcons.wheatFill,
         value: nutritionTotals?.carbsKnown == true
             ? nutritionTotals?.carbsG
             : null,
         goal: nutritionTarget?.carbsGTarget,
-        color: HomeMacroColors.carbs,
+        color: JournalMacroColors.carbs(brightness),
       ),
       (
         label: 'Chất béo',
+        icon: AppIcons.dropFill,
         value: nutritionTotals?.fatKnown == true ? nutritionTotals?.fatG : null,
         goal: nutritionTarget?.fatGTarget,
-        color: HomeMacroColors.fat,
+        color: JournalMacroColors.fat(brightness),
       ),
     ];
 
@@ -147,12 +152,12 @@ class MfpCaloriesCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final scale = MediaQuery.textScalerOf(context).scale(1);
-              final stacked = scale > 1.3 || constraints.maxWidth < 290;
+              final stacked = scale > 1.3 || constraints.maxWidth < 260;
               final ringDiameter = stacked
                   ? (176 * scale)
                         .clamp(170.0, constraints.maxWidth.clamp(170, 260))
                         .toDouble()
-                  : math.min(176.0, constraints.maxWidth * 0.54);
+                  : math.min(164.0, constraints.maxWidth * 0.52);
 
               final ringWidget = Semantics(
                 label:
@@ -165,30 +170,10 @@ class MfpCaloriesCard extends StatelessWidget {
                     key: const ValueKey('home-calorie-ring'),
                     data: ring,
                     child: Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(34),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: HomeMacroColors.badge,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              dayBadgeLabel ?? 'Hôm nay',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Row(
@@ -196,8 +181,8 @@ class MfpCaloriesCard extends StatelessWidget {
                               children: [
                                 Icon(
                                   AppIcons.flameFill,
-                                  size: 22,
-                                  color: HomeMacroColors.carbs,
+                                  size: 19,
+                                  color: JournalMacroColors.energy(brightness),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -205,9 +190,9 @@ class MfpCaloriesCard extends StatelessWidget {
                                       ? '—'
                                       : number.format(consumed),
                                   key: const ValueKey('today-recorded-energy'),
-                                  style: theme.textTheme.headlineMedium
+                                  style: theme.textTheme.headlineSmall
                                       ?.copyWith(
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w800,
                                         color: scheme.onSurface,
                                         fontFeatures: const [
                                           FontFeature.tabularFigures(),
@@ -247,6 +232,7 @@ class MfpCaloriesCard extends StatelessWidget {
                     if (i > 0) const SizedBox(height: 12),
                     _SegmentedMacroRow(
                       label: macroRows[i].label,
+                      icon: macroRows[i].icon,
                       value: macroRows[i].value,
                       goal: macroRows[i].goal,
                       color: macroRows[i].color,
@@ -327,8 +313,8 @@ class MfpCaloriesCard extends StatelessWidget {
                       : 'Calo còn lại',
                   icon: AppIcons.flameFill,
                   color: remaining != null && remaining < 0
-                      ? HomeMacroColors.carbs
-                      : HomeMacroColors.protein,
+                      ? JournalMacroColors.protein(brightness)
+                      : JournalMacroColors.energy(brightness),
                   semanticLabel: remaining == null
                       ? 'Chưa có số liệu calo còn lại'
                       : '${number.format(remaining.abs())} kcal ${remaining >= 0 ? 'còn lại' : 'vượt mục tiêu'}',
@@ -425,6 +411,7 @@ class MfpCaloriesCard extends StatelessWidget {
 class _SegmentedMacroRow extends StatelessWidget {
   const _SegmentedMacroRow({
     required this.label,
+    required this.icon,
     required this.value,
     required this.goal,
     required this.color,
@@ -432,6 +419,7 @@ class _SegmentedMacroRow extends StatelessWidget {
   });
 
   final String label;
+  final IconData icon;
   final double? value;
   final double? goal;
   final Color color;
@@ -464,24 +452,36 @@ class _SegmentedMacroRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text.rich(
-                TextSpan(text: valueText),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  valueText,
+                  maxLines: 1,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              const SizedBox(height: 1),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 13, color: color),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -566,23 +566,24 @@ class _EnergyStat extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 15, color: color),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 14, color: color),
+                    const SizedBox(width: 4),
+                    Text(
                       label,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

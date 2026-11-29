@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/theme/reference_palette.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../journal/presentation/journal_nutrition_overview.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../models/macro_energy_report.dart';
@@ -49,11 +49,14 @@ class _MacroEnergyCardState extends ConsumerState<MacroEnergyCard> {
     }
   }
 
-  Color _color(EnergyMacro macro) => switch (macro) {
-    EnergyMacro.carbs => ReferencePalette.macros(context).carb,
-    EnergyMacro.protein => ReferencePalette.macros(context).protein,
-    EnergyMacro.fat => ReferencePalette.macros(context).fat,
-  };
+  Color _color(EnergyMacro macro) {
+    final b = Theme.of(context).brightness;
+    return switch (macro) {
+      EnergyMacro.carbs => JournalMacroColors.carbs(b),
+      EnergyMacro.protein => JournalMacroColors.protein(b),
+      EnergyMacro.fat => JournalMacroColors.fat(b),
+    };
+  }
 
   void _select(EnergyMacro? macro) {
     setState(() {

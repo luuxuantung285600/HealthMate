@@ -12,20 +12,19 @@ class FeatureIconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final isDark = brightness == Brightness.dark;
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF222634) : const Color(0xFFF3F4F8),
-          borderRadius: BorderRadius.circular(size * 0.29),
+          color: feature.background(brightness),
+          borderRadius: BorderRadius.circular(size * 0.30),
         ),
         child: Icon(
           feature.icon,
           color: feature.foreground(brightness),
-          size: size * 0.50,
+          size: size * 0.52,
           applyTextScaling: false,
         ),
       ),

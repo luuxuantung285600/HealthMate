@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../../core/theme/reference_palette.dart';
+import '../../journal/presentation/journal_nutrition_overview.dart';
 import '../models/nutrition_models.dart';
 
 class MacroDistribution extends StatelessWidget {
@@ -10,23 +10,24 @@ class MacroDistribution extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = totals;
+    final b = Theme.of(context).brightness;
     final energy = t == null ? 0.0 : t.carbsG * 4 + t.proteinG * 4 + t.fatG * 9;
     final known = t?.hasCompleteMacros == true && energy > 0;
     final parts = [
       (
         label: 'Carb',
         amount: (t?.carbsG ?? 0) * 4,
-        color: ReferencePalette.macros(context).carb,
+        color: JournalMacroColors.carbs(b),
       ),
       (
         label: 'Đạm',
         amount: (t?.proteinG ?? 0) * 4,
-        color: ReferencePalette.macros(context).protein,
+        color: JournalMacroColors.protein(b),
       ),
       (
         label: 'Chất béo',
         amount: (t?.fatG ?? 0) * 9,
-        color: ReferencePalette.macros(context).fat,
+        color: JournalMacroColors.fat(b),
       ),
     ];
     Widget legend(

@@ -78,57 +78,96 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
           )
         : null;
-    final weeklyControls = AppInsetPanel(
-      padding: const EdgeInsets.all(8),
-      child: Column(
+    final underlineTabs = Container(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+          ),
+        ),
+      ),
+      child: Row(
         children: [
-          ReferenceSegments(
-            items: [
-              for (final entry in const [
-                (0, 'Tổng quan'),
-                (3, 'Dưỡng chất'),
-                (2, 'Thói quen'),
-              ])
-                (
-                  key: ValueKey('progress-tab-${entry.$1}'),
-                  label: entry.$2,
-                  selected: _tab == entry.$1,
-                  onTap: () => setState(() {
-                    _tab = entry.$1;
-                    _details = false;
-                  }),
+          for (final entry in const [
+            (0, 'Tổng quan'),
+            (1, 'Calo'),
+            (3, 'Dưỡng chất'),
+            (2, 'Thói quen'),
+          ])
+            Expanded(
+              child: InkWell(
+                key: ValueKey('progress-tab-${entry.$1}'),
+                onTap: () => setState(() {
+                  _tab = entry.$1;
+                  _details = false;
+                  _mode = 'preset';
+                  _days = 7;
+                }),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Text(
+                        entry.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: _tab == entry.$1 && weekly
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: _tab == entry.$1 && weekly
+                              ? theme.colorScheme.onSurface
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 2.5,
+                      width: _tab == entry.$1 && weekly ? 54 : 0,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurface,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Divider(height: 1),
-          ),
-          Row(
-            children: [
-              IconButton(
-                key: const ValueKey('previous-week'),
-                tooltip: 'Tuần trước',
-                onPressed: () => setState(() => _offset--),
-                icon: const Icon(AppIcons.chevronLeft),
               ),
-              Expanded(
-                child: Text(
-                  '${DateFormat('dd/MM/yyyy').format(start)} – ${DateFormat('dd/MM/yyyy').format(end)}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('next-week'),
-                tooltip: 'Tuần sau',
-                onPressed: _offset < 0 ? () => setState(() => _offset++) : null,
-                icon: const Icon(AppIcons.chevronRight),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
     );
+
+    final weekRangeRow = Row(
+      children: [
+        IconButton(
+          key: const ValueKey('previous-week'),
+          tooltip: 'Tuần trước',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(() => _offset--),
+          icon: const Icon(AppIcons.chevronLeft, size: 18),
+        ),
+        Expanded(
+          child: Text(
+            '${DateFormat('dd/MM').format(start)} – ${DateFormat('dd/MM/yyyy').format(end)}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        IconButton(
+          key: const ValueKey('next-week'),
+          tooltip: 'Tuần sau',
+          visualDensity: VisualDensity.compact,
+          onPressed: _offset < 0 ? () => setState(() => _offset++) : null,
+          icon: const Icon(AppIcons.chevronRight, size: 18),
+        ),
+      ],
+    );
+
     return TrackingPage(
       key: const ValueKey('progress-screen'),
       showProfileAvatar: false,
@@ -139,9 +178,9 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             child: Text(
               'Tiến độ',
               style: theme.textTheme.headlineSmall?.copyWith(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.4,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
               ),
             ),
           ),
@@ -163,59 +202,65 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               minimumSize: const Size(40, 40),
               fixedSize: const Size(40, 40),
               padding: EdgeInsets.zero,
-              shape: const CircleBorder(),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             icon: const Icon(AppIcons.download, size: 19),
           ),
         ],
       ),
       children: [
-        AppInsetPanel(
-          padding: const EdgeInsets.all(8),
-          child: ReferenceSegments(
-            items: [
-              for (final days in [7, 30, 90])
+        underlineTabs,
+        const SizedBox(height: 12),
+        if (!weekly || _tab != 0) ...[
+          AppInsetPanel(
+            padding: const EdgeInsets.all(6),
+            child: ReferenceSegments(
+              items: [
+                for (final days in [7, 30, 90])
+                  (
+                    key: ValueKey('report-window-$days'),
+                    label: days == 7 ? 'Tuần' : '$days ngày',
+                    selected: _mode == 'preset' && _days == days,
+                    onTap: () => setState(() {
+                      if (_mode != 'preset' || _days != days) _periodOffset = 0;
+                      _mode = 'preset';
+                      _days = days;
+                    }),
+                  ),
                 (
-                  key: ValueKey('report-window-$days'),
-                  label: days == 7 ? 'Tuần' : '$days ngày',
-                  selected: _mode == 'preset' && _days == days,
+                  key: const ValueKey('report-window-year'),
+                  label: 'Năm',
+                  selected: _mode == 'year',
                   onTap: () => setState(() {
-                    if (_mode != 'preset' || _days != days) _periodOffset = 0;
-                    _mode = 'preset';
-                    _days = days;
+                    _mode = 'year';
+                    _periodOffset = 0;
                   }),
                 ),
-              (
-                key: const ValueKey('report-window-year'),
-                label: 'Năm',
-                selected: _mode == 'year',
-                onTap: () => setState(() {
-                  _mode = 'year';
-                  _periodOffset = 0;
-                }),
-              ),
-              (
-                key: const ValueKey('report-window-custom'),
-                label: 'Tùy chọn',
-                selected: _mode == 'custom',
-                onTap: () async {
-                  final range = await chooseReportRange(
-                    context,
-                    today: today,
-                    initial: _customRange,
-                  );
-                  if (!mounted || range == null) return;
-                  setState(() {
-                    _mode = 'custom';
-                    _periodOffset = 0;
-                    _customRange = range;
-                  });
-                },
-              ),
-            ],
+                (
+                  key: const ValueKey('report-window-custom'),
+                  label: 'Tùy chọn',
+                  selected: _mode == 'custom',
+                  onTap: () async {
+                    final range = await chooseReportRange(
+                      context,
+                      today: today,
+                      initial: _customRange,
+                    );
+                    if (!mounted || range == null) return;
+                    setState(() {
+                      _mode = 'custom';
+                      _periodOffset = 0;
+                      _customRange = range;
+                    });
+                  },
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 12),
+        ],
         if (_mode == 'year') ...[
           Row(
             children: [
@@ -296,28 +341,24 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             onWeekOffsetChanged: (offset) => setState(() => _offset = offset),
           )
         else ...[
-          weeklyControls,
-          const SizedBox(height: 16),
-          if (_tab == 0) ...[
+          weekRangeRow,
+          const SizedBox(height: 8),
+          if (_compare && _tab == 0) ...[
             WeekComparisonCard(
               start: start,
               today: today,
-              expanded: _compare,
-              onToggle: () => setState(() => _compare = !_compare),
+              expanded: true,
+              onToggle: () => setState(() => _compare = false),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
           ],
           state!.when(
             skipLoadingOnRefresh: false,
             skipLoadingOnReload: false,
             skipError: false,
-            loading: () => Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ],
+            loading: () => const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
             ),
             error: (_, _) => AppInsetPanel(
               child: Column(
@@ -351,6 +392,14 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 ProgressOverview(
                   reflection: summarizeWeek(start, today, logs),
                   tab: _tab,
+                  onOpenTab: (t) => setState(() {
+                    _tab = t;
+                    _details = false;
+                  }),
+                  onOpenWeight: () =>
+                      context.push('${AppRoutes.wellness}?tab=5'),
+                  onManageGoals: () => context.go(AppRoutes.quest),
+                  onOpenWeeklyDigest: () => setState(() => _details = true),
                   confirmedDays:
                       reviews == null || reviews.isLoading || reviews.hasError
                       ? null
@@ -373,25 +422,16 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        if (weekly)
+        if (_details && weekly) ...[
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             key: const ValueKey('progress-details'),
-            onPressed: () => setState(() => _details = !_details),
-            icon: Icon(
-              _details ? AppIcons.chartColumnIncreasing : AppIcons.rows3,
-            ),
-            label: Text(
-              _details ? 'Trở về biểu đồ' : 'Chi tiết từng ngày / Mục tiêu',
-            ),
+            onPressed: () => setState(() => _details = false),
+            icon: const Icon(AppIcons.chartColumnIncreasing),
+            label: const Text('Trở về tổng quan'),
           ),
-        const SizedBox(height: 24),
-        OutlinedButton.icon(
-          key: const ValueKey('open-weight-progress'),
-          onPressed: () => context.push('${AppRoutes.wellness}?tab=5'),
-          icon: const Icon(AppIcons.weight),
-          label: const Text('Tiến độ cân nặng và ngân sách ăn'),
-        ),
+        ],
+        const SizedBox(height: 16),
         const HealthDisclaimer(),
       ],
     );

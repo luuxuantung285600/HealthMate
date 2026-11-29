@@ -1,4 +1,5 @@
 import '../../../core/theme/app_icons.dart';
+import 'food_portion_dialog.dart';
 import '../../nutrition/models/food_visibility.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -577,6 +578,13 @@ class _MealFoodSourcesState extends ConsumerState<MealFoodSources> {
             name: item.name,
             quantityLabel: snapshotQuantityLabel(item),
             isEstimated: item.isEstimated,
+            onSelect: item.hasNutritionData
+                ? () async {
+                    final quantity = await askSnapshotQuantity(context, item);
+                    if (quantity == null || !mounted) return;
+                    widget.onRecent(item.withQuantity(quantity));
+                  }
+                : null,
             nutrition: item.hasNutritionData ? item.nutrition : null,
             textOnlySummary: item.hasNutritionData
                 ? '${snapshotQuantityLabel(item)} · ${item.nutrition.kcal.toStringAsFixed(0)} kcal${item.isEstimated ? ' · Ước tính' : ''}${item.nutrition.hasCompleteMacros ? '' : ' · Chưa đủ ba chất'}${frequent ? ' · ${ranked.singleWhere((r) => identical(r.item, item)).count} bản ghi' : ''}'

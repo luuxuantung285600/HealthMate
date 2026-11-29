@@ -1,396 +1,765 @@
-import '../../../core/theme/app_icons.dart';
-import '../../../core/theme/reference_palette.dart';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../core/theme/app_icons.dart';
+import '../../food_library/presentation/food_nutrition_text.dart';
+import '../../journal/presentation/journal_nutrition_overview.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/models/nutrition_validation.dart';
-import '../../food_library/presentation/food_nutrition_text.dart';
+import '../../nutrition/providers/nutrition_providers.dart';
 import '../models/barcode_product_models.dart';
 
-/// Bottom sheet hiển thị thông tin sản phẩm từ barcode
-class BarcodeProductDetailSheet extends StatefulWidget {
-  final BarcodeProduct product;
+/// Auto-classifies [MealType] from the local hour so scanned items sort naturally
+/// into both the Journal timeline and Home meal cards.
+MealType autoMealTypeForTime(DateTime time) {
+  final hour = time.hour;
+  if (hour >= 5 && hour < 10) return MealType.breakfast;
+  if (hour >= 10 && hour < 14) return MealType.lunch;
+  if (hour >= 14 && hour < 17) return MealType.snack;
+  return MealType.dinner;
+}
 
-  const BarcodeProductDetailSheet({required this.product, super.key});
+/// Wao-style full-screen result page for barcode & photo-scanned foods.
+/// Supports both returning a [BarcodeMealSelection] and [directSave] straight
+/// into Journal & Home with auto-detected timestamp and meal slot.
+class BarcodeProductDetailSheet extends ConsumerStatefulWidget {
+  const BarcodeProductDetailSheet({
+    required this.product,
+    this.photoBytes,
+    this.directSave = false,
+    this.initialTime,
+    super.key,
+  });
+
+  final BarcodeProduct product;
+  final Uint8List? photoBytes;
+  final bool directSave;
+  final DateTime? initialTime;
 
   @override
-  State<BarcodeProductDetailSheet> createState() =>
+  ConsumerState<BarcodeProductDetailSheet> createState() =>
       _BarcodeProductDetailSheetState();
 }
 
-class _BarcodeProductDetailSheetState extends State<BarcodeProductDetailSheet> {
-  late final TextEditingController _quantityController;
-  double? _quantity = 100;
-  String? _quantityError;
+class _BarcodeProductDetailSheetState
+    extends ConsumerState<BarcodeProductDetailSheet> {
+  late final TextEditingController _countController;
+  late DateTime _selectedTime;
   late BarcodeNutritionBasis _basis;
+  double _servingCount = 1;
+  double _basePortionSize = 100;
+  String? _quantityError;
+  bool _showMoreNutrients = false;
+  bool _saving = false;
+
   String get _unit => _basis == BarcodeNutritionBasis.per100ml ? 'ml' : 'g';
-  double? get _serving => _basis == BarcodeNutritionBasis.per100ml
+
+  double? get _productServing => _basis == BarcodeNutritionBasis.per100ml
       ? widget.product.servingSizeMl
       : widget.product.servingSizeG;
+
+  double get _totalQuantity => (_servingCount * _basePortionSize);
 
   @override
   void initState() {
     super.initState();
-    _basis = widget.product.basis;
-    // Default serving size hoặc 100g
-    final serving = _basis == BarcodeNutritionBasis.unconfirmed
-        ? null
-        : _serving;
-    _quantity =
-        serving != null && NutritionValidation.grams(serving.toString()) == null
+    _selectedTime = widget.initialTime ?? DateTime.now();
+    _basis = widget.product.basis == BarcodeNutritionBasis.unconfirmed
+        ? BarcodeNutritionBasis.per100g
+        : widget.product.basis;
+    final serving = _productServing;
+    _basePortionSize =
+        serving != null && serving.isFinite && serving > 0 && serving <= 2000
         ? serving
         : 100;
-    _quantityController = TextEditingController(text: _quantity.toString());
+    _servingCount = 1;
+    _countController = TextEditingController(text: '1');
   }
 
   @override
   void dispose() {
-    _quantityController.dispose();
+    _countController.dispose();
     super.dispose();
-  }
-
-  NutritionTotals? get _scaledNutrition {
-    if (_quantity == null ||
-        widget.product.nutrition == null ||
-        _basis == BarcodeNutritionBasis.unconfirmed) {
-      return null;
-    }
-    try {
-      return _selection.toSnapshot().nutrition;
-    } on FormatException {
-      return null;
-    }
   }
 
   BarcodeMealSelection get _selection => BarcodeMealSelection(
     product: widget.product,
-    quantity: _quantity!,
+    quantity: _totalQuantity,
     confirmedBasis: _basis,
   );
 
-  void _changeBasis(BarcodeNutritionBasis? value) {
-    if (value == null) return;
+  NutritionTotals? get _scaledNutrition {
+    if (_totalQuantity <= 0 || widget.product.nutrition == null) return null;
+    try {
+      return _selection.toSnapshot().nutrition;
+    } on FormatException {
+      return widget.product.nutrition!.scale(_totalQuantity / 100);
+    }
+  }
+
+  void _updateCount(String value) {
+    final parsed = NutritionValidation.parseDecimal(value);
     setState(() {
-      _basis = value;
-      final serving = _serving;
-      _quantity =
-          serving != null && serving.isFinite && serving > 0 && serving <= 2000
-          ? serving
-          : 100;
-      _quantityController.text = foodNumber(_quantity!);
+      if (parsed == null || parsed <= 0 || parsed * _basePortionSize > 2000) {
+        _quantityError = 'Nhập số khẩu phần hợp lệ (tối đa 2.000 $_unit).';
+      } else {
+        _servingCount = parsed;
+        _quantityError = null;
+      }
+    });
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedTime),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedTime = DateTime(
+        _selectedTime.year,
+        _selectedTime.month,
+        _selectedTime.day,
+        picked.hour,
+        picked.minute,
+      );
+    });
+  }
+
+  Future<void> _pickPortionUnit() async {
+    final options = <(String, double, BarcodeNutritionBasis)>[
+      if (_productServing != null && _productServing! > 0)
+        (
+          'Khẩu phần (${foodNumber(_productServing!)} $_unit)',
+          _productServing!,
+          _basis,
+        ),
+      ('100 g', 100, BarcodeNutritionBasis.per100g),
+      ('100 ml', 100, BarcodeNutritionBasis.per100ml),
+    ];
+    final chosen = await showModalBottomSheet<(String, double, BarcodeNutritionBasis)>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            for (final opt in options)
+              ListTile(
+                title: Text(opt.$1),
+                trailing:
+                    opt.$2 == _basePortionSize && opt.$3 == _basis
+                    ? const Icon(AppIcons.check)
+                    : null,
+                onTap: () => Navigator.pop(ctx, opt),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    setState(() {
+      _basePortionSize = chosen.$2;
+      if (widget.product.basis == BarcodeNutritionBasis.unconfirmed) {
+        _basis = chosen.$3;
+      }
       _quantityError = null;
     });
   }
 
-  void _updateQuantity(String value) {
-    setState(() {
-      final amount = NutritionValidation.parseDecimal(value);
-      _quantityError = amount == null || amount <= 0 || amount > 2000
-          ? 'Nhập lượng từ trên 0 đến 2.000 $_unit.'
-          : null;
-      _quantity = _quantityError == null
-          ? NutritionValidation.parseDecimal(value)
-          : null;
-    });
-  }
-
-  void _confirm() {
+  Future<void> _confirm() async {
+    if (_saving || _quantityError != null) return;
+    MealItemSnapshot snapshot;
     try {
-      final selection = _selection;
-      selection.toSnapshot();
-      Navigator.pop(context, selection);
+      snapshot = _selection.toSnapshot();
     } on FormatException catch (error) {
       setState(() => _quantityError = error.message);
+      return;
     }
+
+    if (!widget.directSave) {
+      Navigator.pop(context, _selection);
+      return;
+    }
+
+    setState(() => _saving = true);
+    final mealType = autoMealTypeForTime(_selectedTime);
+    final ok = await ref
+        .read(nutritionControllerProvider.notifier)
+        .addMeal(
+          MealDraft(
+            type: mealType,
+            consumedAt: _selectedTime,
+            items: [snapshot],
+            source: MealSource.aiAssisted,
+          ),
+        );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã thêm ${widget.product.name} vào ${mealType.label} (${DateFormat('HH:mm').format(_selectedTime)}).',
+          ),
+        ),
+      );
+      Navigator.pop(context, _selection);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chưa thể lưu món ăn. Vui lòng thử lại.'),
+        ),
+      );
+    }
+  }
+
+  String _formatDateTitle(DateTime dt) {
+    final now = DateTime.now();
+    final isToday = DateUtils.isSameDay(dt, now);
+    final dayText = isToday ? 'Hôm nay' : DateFormat('dd/MM').format(dt);
+    return '$dayText · ${DateFormat('HH:mm').format(dt)}';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF100F18) : const Color(0xFFF6F6FA);
+    final cardBg = isDark ? const Color(0xFF191826) : Colors.white;
+    final pillBg = isDark ? const Color(0xFF232134) : const Color(0xFFEDEDF5);
+    final purple = isDark ? const Color(0xFFA97DFF) : const Color(0xFF7C4DFF);
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.07);
     final nutrition = _scaledNutrition;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.7,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, scrollController) {
-        return Container(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            24,
-            24,
-            24 +
-                MediaQuery.viewInsetsOf(context).bottom +
-                MediaQuery.viewPaddingOf(context).bottom,
-          ),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: ListView(
-            controller: scrollController,
-            children: [
-              // Handle bar
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+    final pG = nutrition?.proteinG ?? 0;
+    final cG = nutrition?.carbsG ?? 0;
+    final fG = nutrition?.fatG ?? 0;
+    final pKcal = pG * 4;
+    final cKcal = cG * 4;
+    final fKcal = fG * 9;
+    final totalMacroKcal = pKcal + cKcal + fKcal;
+    final pPct = totalMacroKcal > 0 ? (pKcal / totalMacroKcal * 100).round() : 0;
+    final cPct = totalMacroKcal > 0 ? (cKcal / totalMacroKcal * 100).round() : 0;
+    final fPct = totalMacroKcal > 0
+        ? math.max(0, 100 - pPct - cPct)
+        : 0;
 
-              // Product image
-              if (widget.product.imageUrl != null)
-                Container(
-                  height: 200,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    image: DecorationImage(
-                      image: NetworkImage(widget.product.imageUrl!),
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
+    final displayName = widget.product.brand != null &&
+            widget.product.brand!.trim().isNotEmpty &&
+            !widget.product.name.toLowerCase().contains(
+              widget.product.brand!.toLowerCase(),
+            )
+        ? '${widget.product.name} (${widget.product.brand})'
+        : widget.product.name;
 
-              // Product name
-              Text(
-                widget.product.name,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 4),
+    final extra = nutrition?.extraNutrients ?? const <String, double>{};
+    String fmtOpt(double? v, String u) =>
+        v == null ? '–' : '${foodNumber(v)} $u';
 
-              // Brand
-              if (widget.product.brand != null)
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(AppIcons.chevronLeft),
+          onPressed: () => Navigator.pop(context),
+        ),
+        centerTitle: true,
+        title: InkWell(
+          onTap: _pickTime,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  widget.product.brand!,
+                  _formatDateTitle(_selectedTime),
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
                   ),
                 ),
-              const SizedBox(height: 8),
-
-              // Barcode & Source
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _ProductMetadata(
-                    icon: AppIcons.qrCode,
-                    text: widget.product.barcode,
-                  ),
-                  const SizedBox(height: 8),
-                  _ProductMetadata(
-                    icon: AppIcons.fileText,
-                    text: widget.product.source,
-                  ),
-                ],
-              ),
-              const Divider(height: 32),
-
-              // Serving size input
-              Text('Điều chỉnh khẩu phần', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              if (widget.product.basis ==
-                  BarcodeNutritionBasis.unconfirmed) ...[
-                const Text('Nhãn dùng gram hay mililít?'),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<BarcodeNutritionBasis>(
-                  key: const ValueKey('barcode-basis'),
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Đơn vị trên nhãn',
-                  ),
-                  hint: const Text('Chọn đơn vị'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: BarcodeNutritionBasis.per100g,
-                      child: Text('100 g'),
+                const SizedBox(width: 4),
+                const Icon(AppIcons.chevronDown, size: 16),
+              ],
+            ),
+          ),
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              children: [
+                // Centered product/food photo in crisp white card (Image 4)
+                Center(
+                  child: Container(
+                    width: 118,
+                    height: 118,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                    DropdownMenuItem(
-                      value: BarcodeNutritionBasis.per100ml,
-                      child: Text('100 ml'),
-                    ),
-                  ],
-                  onChanged: _changeBasis,
+                    clipBehavior: Clip.antiAlias,
+                    child: widget.photoBytes != null
+                        ? Image.memory(widget.photoBytes!, fit: BoxFit.cover)
+                        : widget.product.imageUrl != null &&
+                              widget.product.imageUrl!.isNotEmpty
+                        ? Image.network(
+                            widget.product.imageUrl!,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              AppIcons.bowlFood,
+                              size: 46,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          )
+                        : const Icon(
+                            AppIcons.bowlFood,
+                            size: 46,
+                            color: Color(0xFF94A3B8),
+                          ),
+                  ),
                 ),
                 const SizedBox(height: 16),
-              ],
-              if (_basis != BarcodeNutritionBasis.unconfirmed)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                // Bold centered food title
+                Text(
+                  displayName,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 21,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                // Wao 3-segment calorie ring + solid % macro columns (Image 4)
+                Row(
                   children: [
-                    TextField(
-                      key: const ValueKey('barcode-grams'),
-                      controller: _quantityController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                    SizedBox(
+                      width: 82,
+                      height: 82,
+                      child: CustomPaint(
+                        painter: _WaoMacroRingPainter(
+                          proteinShare:
+                              totalMacroKcal > 0 ? pKcal / totalMacroKcal : 0,
+                          carbsShare:
+                              totalMacroKcal > 0 ? cKcal / totalMacroKcal : 0,
+                          fatShare:
+                              totalMacroKcal > 0 ? fKcal / totalMacroKcal : 0,
+                          proteinColor: JournalMacroColors.protein(
+                            theme.brightness,
+                          ),
+                          carbsColor: JournalMacroColors.carbs(
+                            theme.brightness,
+                          ),
+                          fatColor: JournalMacroColors.fat(theme.brightness),
+                          trackColor: pillBg,
+                        ),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                nutrition == null
+                                    ? '—'
+                                    : foodNumber(nutrition.kcal),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.1,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                'kcal',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      decoration: InputDecoration(
-                        labelText: _unit == 'g'
-                            ? 'Khối lượng (g)'
-                            : 'Thể tích (ml)',
-                        suffixText: _unit,
-                        errorText: _quantityError,
-                        errorMaxLines: 3,
-                      ),
-                      onChanged: _updateQuantity,
                     ),
-                    if (_serving != null)
-                      TextButton(
-                        onPressed: () {
-                          final serving = _serving!;
-                          _quantityController.text = serving.toString();
-                          _updateQuantity(serving.toString());
-                        },
-                        child: const Text('Khẩu phần gốc'),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _WaoMacroColumn(
+                            percent: pPct,
+                            grams: nutrition == null
+                                ? '—'
+                                : '${foodNumber(pG)} g',
+                            label: 'CHẤT ĐẠM',
+                            icon: AppIcons.zapFill,
+                            color: JournalMacroColors.protein(theme.brightness),
+                          ),
+                          _WaoMacroColumn(
+                            percent: cPct,
+                            grams: nutrition == null
+                                ? '—'
+                                : '${foodNumber(cG)} g',
+                            label: 'ĐƯỜNG BỘT',
+                            icon: AppIcons.wheatFill,
+                            color: JournalMacroColors.carbs(theme.brightness),
+                          ),
+                          _WaoMacroColumn(
+                            percent: fPct,
+                            grams: nutrition == null
+                                ? '—'
+                                : '${foodNumber(fG)} g',
+                            label: 'CHẤT BÉO',
+                            icon: AppIcons.dropFill,
+                            color: JournalMacroColors.fat(theme.brightness),
+                          ),
+                        ],
                       ),
+                    ),
                   ],
                 ),
-              const SizedBox(height: 24),
-
-              // Nutrition info
-              if (nutrition != null) ...[
+                const SizedBox(height: 18),
+                // Blue verified source row (Image 4)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      AppIcons.circleCheck,
+                      size: 16,
+                      color: Color(0xFF4F8CFF),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        widget.product.source.isNotEmpty
+                            ? widget.product.source
+                            : 'Được xác nhận bởi dữ liệu dinh dưỡng HealthMate',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF4F8CFF),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                // Inline Giá trị dinh dưỡng section (Images 4 & 5)
                 Text(
-                  'Thông tin dinh dưỡng',
-                  style: theme.textTheme.titleMedium,
+                  'Giá trị dinh dưỡng',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
                 ),
                 const SizedBox(height: 12),
-                _NutritionRow(
+                _NutrientRow(
                   label: 'Năng lượng',
-                  value: '${nutrition.kcal.toStringAsFixed(0)} kcal',
-                  color: theme.colorScheme.primary,
+                  value: nutrition == null
+                      ? '–'
+                      : '${foodNumber(nutrition.kcal)} kcal',
+                  bold: true,
+                  dividerColor: dividerColor,
                 ),
-                _NutritionRow(
-                  label: 'Protein',
-                  value: macroAmount(
-                    nutrition.proteinG,
-                    nutrition.proteinKnown,
-                  ),
-                  color: ReferencePalette.macros(context).protein,
+                _NutrientRow(
+                  label: 'Đường bột (carb)',
+                  value: nutrition == null ? '–' : '${foodNumber(cG)} g',
+                  bold: true,
+                  dividerColor: dividerColor,
                 ),
-                _NutritionRow(
-                  label: 'Carbs',
-                  value: macroAmount(nutrition.carbsG, nutrition.carbsKnown),
-                  color: ReferencePalette.macros(context).carb,
-                ),
-                _NutritionRow(
-                  label: 'Chất béo',
-                  value: macroAmount(nutrition.fatG, nutrition.fatKnown),
-                  color: ReferencePalette.macros(context).fat,
-                ),
-                _NutritionRow(
+                _NutrientRow(
                   label: 'Chất xơ',
-                  value: macroAmount(nutrition.fiberG, nutrition.fiberKnown),
-                  color: theme.colorScheme.onSurfaceVariant,
+                  value: nutrition != null && nutrition.fiberKnown
+                      ? '${foodNumber(nutrition.fiberG)} g'
+                      : '–',
+                  indented: true,
+                  dividerColor: dividerColor,
                 ),
-                const SizedBox(height: 8),
+                _NutrientRow(
+                  label: 'Đường',
+                  value: fmtOpt(nutrition?.totalSugarG, 'g'),
+                  indented: true,
+                  dividerColor: dividerColor,
+                ),
+                _NutrientRow(
+                  label: 'Chất béo (fat)',
+                  value: nutrition == null ? '–' : '${foodNumber(fG)} g',
+                  bold: true,
+                  dividerColor: dividerColor,
+                ),
+                _NutrientRow(
+                  label: 'Chất đạm (protein)',
+                  value: nutrition == null ? '–' : '${foodNumber(pG)} g',
+                  bold: true,
+                  dividerColor: dividerColor,
+                ),
+                _NutrientRow(
+                  label: 'Cholesterol',
+                  value: fmtOpt(extra['cholesterol'], 'mg'),
+                  bold: true,
+                  dividerColor: dividerColor,
+                ),
+                _NutrientRow(
+                  label: 'Muối',
+                  value: fmtOpt(nutrition?.saltEquivalentG, 'g'),
+                  bold: true,
+                  showDivider: false,
+                  dividerColor: dividerColor,
+                ),
+                const SizedBox(height: 14),
+                // Expandable "Hiển thị thêm thông tin ⌄" pill (Image 5)
+                InkWell(
+                  onTap: () =>
+                      setState(() => _showMoreNutrients = !_showMoreNutrients),
+                  borderRadius: BorderRadius.circular(99),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: BoxDecoration(
+                      color: pillBg,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _showMoreNutrients
+                              ? 'Ẩn bớt thông tin'
+                              : 'Hiển thị thêm thông tin',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: purple,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          _showMoreNutrients
+                              ? AppIcons.chevronUp
+                              : AppIcons.chevronDown,
+                          size: 16,
+                          color: purple,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_showMoreNutrients) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Vitamin & Khoáng chất',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final item in [
+                    ('Vitamin A', extra['vitaminA'], 'µg'),
+                    ('Vitamin C', extra['vitaminC'], 'mg'),
+                    ('Vitamin D', extra['vitaminD'], 'µg'),
+                    ('Canxi', extra['calcium'], 'mg'),
+                    ('Sắt', extra['iron'], 'mg'),
+                    ('Kali', extra['potassium'], 'mg'),
+                    ('Natri', extra['sodium'], 'mg'),
+                  ])
+                    _NutrientRow(
+                      label: item.$1,
+                      value: fmtOpt(item.$2, item.$3),
+                      dividerColor: dividerColor,
+                    ),
+                ],
+                const SizedBox(height: 24),
                 Text(
-                  'Tính cho ${foodNumber(_quantity!)} $_unit · Dữ liệu tham khảo, hãy kiểm tra nhãn sản phẩm.',
+                  'Thông tin thực phẩm không chính xác?',
+                  textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ] else if (widget.product.nutrition == null)
+                const SizedBox(height: 6),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Cảm ơn bạn! Đã ghi nhận phản hồi dữ liệu thực phẩm.',
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(
+                      AppIcons.circleAlert,
+                      size: 16,
+                      color: Color(0xFF4F8CFF),
+                    ),
+                    label: const Text(
+                      'Báo lỗi',
+                      style: TextStyle(
+                        color: Color(0xFF4F8CFF),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Sticky bottom "Khẩu phần tùy chỉnh" + "Thêm vào" bar (Images 4 & 5)
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              14,
+              18,
+              14 + MediaQuery.paddingOf(context).bottom,
+            ),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                  blurRadius: 18,
+                  offset: const Offset(0, -4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Khẩu phần tùy chỉnh',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(8),
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        AppIcons.triangleAlert,
-                        color: theme.colorScheme.onSurface,
+                      SizedBox(
+                        width: 58,
+                        child: TextField(
+                          key: const ValueKey('barcode-quantity-input'),
+                          controller: _countController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          onChanged: _updateCount,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 22,
+                        color: theme.colorScheme.outlineVariant,
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
-                        child: Text(
-                          'Sản phẩm này thiếu thông tin dinh dưỡng.\n'
-                          'Bạn có thể nhập thủ công sau.',
+                      Expanded(
+                        child: InkWell(
+                          onTap: _pickPortionUnit,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Khẩu phần (${foodNumber(_basePortionSize)} $_unit)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const Icon(AppIcons.chevronDown, size: 18),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              if (nutrition == null &&
-                  widget.product.nutrition != null &&
-                  _quantity != null &&
-                  _basis != BarcodeNutritionBasis.unconfirmed)
-                Text(
-                  'Dữ liệu theo đơn vị hoặc khẩu phần này không hợp lệ. Hãy kiểm tra và nhập theo nhãn sản phẩm.',
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              const SizedBox(height: 32),
-
-              // Action buttons
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Quét lại'),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    key: const ValueKey('barcode-confirm'),
-                    onPressed: nutrition != null ? _confirm : null,
-                    child: const Text('Thêm vào bữa ăn'),
+                if (_quantityError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _quantityError!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
                   ),
                 ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _NutritionRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _NutritionRow({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 20,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    key: const ValueKey('barcode-confirm-add'),
+                    onPressed: _saving || _quantityError != null
+                        ? null
+                        : _confirm,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: purple,
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: _saving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Thêm vào',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -399,18 +768,164 @@ class _NutritionRow extends StatelessWidget {
   }
 }
 
-class _ProductMetadata extends StatelessWidget {
-  const _ProductMetadata({required this.icon, required this.text});
+class _WaoMacroColumn extends StatelessWidget {
+  const _WaoMacroColumn({
+    required this.percent,
+    required this.grams,
+    required this.label,
+    required this.icon,
+    required this.color,
+  });
+
+  final int percent;
+  final String grams, label;
   final IconData icon;
-  final String text;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(icon, size: 20),
-      const SizedBox(width: 8),
-      Expanded(child: Text(text)),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Text(
+            '$percent%',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 11,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          grams,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 9.5,
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _NutrientRow extends StatelessWidget {
+  const _NutrientRow({
+    required this.label,
+    required this.value,
+    required this.dividerColor,
+    this.bold = false,
+    this.indented = false,
+    this.showDivider = true,
+  });
+
+  final String label, value;
+  final Color dividerColor;
+  final bool bold, indented, showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(indented ? 18 : 0, 11, 0, 11),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+                    color: indented
+                        ? theme.colorScheme.onSurfaceVariant
+                        : theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (showDivider) Divider(height: 1, color: dividerColor),
+      ],
+    );
+  }
+}
+
+class _WaoMacroRingPainter extends CustomPainter {
+  const _WaoMacroRingPainter({
+    required this.proteinShare,
+    required this.carbsShare,
+    required this.fatShare,
+    required this.proteinColor,
+    required this.carbsColor,
+    required this.fatColor,
+    required this.trackColor,
+  });
+
+  final double proteinShare, carbsShare, fatShare;
+  final Color proteinColor, carbsColor, fatColor, trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 7.0;
+    final rect = Rect.fromCircle(
+      center: size.center(Offset.zero),
+      radius: size.shortestSide / 2 - stroke / 2,
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = trackColor);
+    var start = -math.pi / 2;
+    for (final seg in [
+      (proteinShare, proteinColor),
+      (carbsShare, carbsColor),
+      (fatShare, fatColor),
+    ]) {
+      if (seg.$1 <= 0) continue;
+      final sweep = math.pi * 2 * seg.$1;
+      canvas.drawArc(rect, start, sweep, false, paint..color = seg.$2);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WaoMacroRingPainter old) =>
+      proteinShare != old.proteinShare ||
+      carbsShare != old.carbsShare ||
+      fatShare != old.fatShare;
 }

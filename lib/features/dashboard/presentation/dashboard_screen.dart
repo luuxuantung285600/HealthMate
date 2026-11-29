@@ -231,26 +231,56 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       key: const ValueKey('dashboard-screen'),
       header: Row(
         children: [
-          Flexible(
-            child: DecoratedBox(
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(30),
-                color: theme.colorScheme.surfaceContainerHigh,
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-              ),
-              child: TextButton(
-                key: const ValueKey('home-premium'),
-                onPressed: () => context.push(AppRoutes.premium),
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.onSurface,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  shape: const StadiumBorder(),
+                borderRadius: BorderRadius.circular(999),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFFFB020), Color(0xFFF97316)],
                 ),
-                child: Text(
-                  'Nâng cấp gói',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w700,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFF97316).withValues(alpha: 0.28),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: InkWell(
+                key: const ValueKey('home-premium'),
+                onTap: () => context.push(AppRoutes.premium),
+                borderRadius: BorderRadius.circular(999),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        AppIcons.crown,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Nâng cấp gói',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -258,22 +288,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           const Spacer(),
           const ProfileAvatar(size: 40),
-          const SizedBox(width: 8),
-          IconButton(
+          const SizedBox(width: 10),
+          _TodayCalendarButton(
             key: const ValueKey('today-date-picker'),
-            tooltip: 'Chọn ngày theo dõi',
-            onPressed: () => _chooseDay(day, today),
-            style: IconButton.styleFrom(
-              backgroundColor: theme.brightness == Brightness.dark
-                  ? const Color(0xFF1F222E)
-                  : const Color(0xFFEBEBEF),
-              foregroundColor: theme.colorScheme.onSurface,
-              minimumSize: const Size(40, 40),
-              fixedSize: const Size(40, 40),
-              padding: EdgeInsets.zero,
-              shape: const CircleBorder(),
-            ),
-            icon: const Icon(AppIcons.calendarDays, size: 20),
+            dayNumber: today.day,
+            onTap: () => _chooseDay(day, today),
           ),
         ],
       ),
@@ -695,4 +714,142 @@ class _LoadErrorCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _TodayCalendarButton extends StatelessWidget {
+  const _TodayCalendarButton({
+    required this.dayNumber,
+    required this.onTap,
+    super.key,
+  });
+
+  final int dayNumber;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: 'Chọn ngày theo dõi',
+      child: Semantics(
+        button: true,
+        label: 'Chọn ngày theo dõi, hôm nay ngày $dayNumber',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(11),
+            child: SizedBox(
+              width: 40,
+              height: 42,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.bottomCenter,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : const Color(0xFFE2E8F0),
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.35 : 0.10,
+                          ),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        Container(
+                          height: 11,
+                          width: double.infinity,
+                          color: const Color(0xFFEF4444),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              '$dayNumber',
+                              maxLines: 1,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: const Color(0xFF1E293B),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.0,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Left & right binder rings with crisp white hole rim
+                  Positioned(
+                    top: 1,
+                    left: 9,
+                    child: _CalendarBinderPin(),
+                  ),
+                  Positioned(
+                    top: 1,
+                    right: 9,
+                    child: _CalendarBinderPin(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CalendarBinderPin extends StatelessWidget {
+  const _CalendarBinderPin();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 7,
+      height: 10,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          Positioned(
+            bottom: 0,
+            child: Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Container(
+            width: 3.6,
+            height: 8.5,
+            decoration: BoxDecoration(
+              color: const Color(0xFF334155),
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

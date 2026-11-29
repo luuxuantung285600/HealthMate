@@ -1,5 +1,5 @@
 import '../../../core/theme/app_icons.dart';
-import '../../../core/theme/reference_palette.dart';
+import '../../journal/presentation/journal_nutrition_overview.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/nutrition_models.dart';
@@ -54,6 +54,7 @@ class FoodSelectionCard extends ConsumerWidget {
             : Row(mainAxisSize: MainAxisSize.min, children: actions),
       );
     }
+    final b = theme.brightness;
     final macros = value == null
         ? const <(String, double, bool, IconData, Color)>[]
         : [
@@ -61,22 +62,22 @@ class FoodSelectionCard extends ConsumerWidget {
               'Chất đạm',
               value.proteinG,
               value.proteinKnown,
-              AppIcons.protein,
-              ReferencePalette.macros(context).protein,
+              AppIcons.zapFill,
+              JournalMacroColors.protein(b),
             ),
             (
               'Đường bột',
               value.carbsG,
               value.carbsKnown,
-              AppIcons.carbs,
-              ReferencePalette.macros(context).carb,
+              AppIcons.wheatFill,
+              JournalMacroColors.carbs(b),
             ),
             (
               'Chất béo',
               value.fatG,
               value.fatKnown,
-              AppIcons.fat,
-              ReferencePalette.macros(context).fat,
+              AppIcons.dropFill,
+              JournalMacroColors.fat(b),
             ),
           ];
     return Padding(

@@ -15,7 +15,6 @@ import '../../nutrition/presentation/meal_form_dialog.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
 import '../../meal_templates/presentation/meal_template_panel.dart';
 import '../../meal_drafts/data/meal_draft_store.dart';
-import '../../meal_drafts/presentation/draft_picker.dart';
 import '../providers/journal_date_provider.dart';
 
 // One active entry flow per session, including profile/disk reads and chooser.
@@ -132,42 +131,8 @@ Future<void> _openJournalMealForm(
   }
   final store = ref.read(mealDraftStoreProvider);
   final localSupported = ref.read(privateLocalDataProvider).supported;
-  SavedMealDraft? restored;
-  if (localSupported) {
-    try {
-      final saved = (await store.list(
-        uid,
-      )).where((d) => meal == null || d.mealId == meal.id).toList();
-      if (!context.mounted || !current()) {
-        return;
-      }
-      if (saved.isNotEmpty) {
-        final choice = await chooseMealDraft(
-          context,
-          saved,
-          editingMeal: meal != null,
-        );
-        if (!current() || choice == null) {
-          return;
-        }
-        restored = saved.where((d) => d.operationId == choice).firstOrNull;
-      }
-    } catch (_) {
-      if (context.mounted && current()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Chưa đọc được nháp cũ. Dừng mở form để tránh ghi đè; hãy thử lại.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-  }
-  final editingId = restored?.mealId ?? meal?.id;
+  final editingId = meal?.id;
   final operationId =
-      restored?.operationId ??
       '${editingId == null ? '' : 'edit-'}${ref.read(nutritionRepositoryProvider).newMealId()}';
   Future<void> keep(MealDraft value) async {
     if (!current()) throw StateError('Phiên tài khoản đã thay đổi.');
@@ -194,7 +159,6 @@ Future<void> _openJournalMealForm(
       child: MealFormDialog(
         editingExistingMeal: editingId != null,
         initialEntryMode: initialEntryMode,
-        initialDraft: restored?.draft,
         onDraftChanged: localSupported ? keep : null,
         onDiscardDraft: localSupported
             ? () => store.remove(uid, operationId)

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_icons.dart';
+import '../../../journal/presentation/journal_nutrition_overview.dart';
 import '../../../nutrition/models/food_photo.dart';
 import '../../../nutrition/models/nutrition_models.dart';
 import '../../../nutrition/presentation/food_photo_thumbnail.dart';
@@ -133,9 +134,11 @@ class MfpMealCard extends ConsumerWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              AppIcons.flame,
-                              size: 16,
-                              color: scheme.onSurface,
+                              AppIcons.flameFill,
+                              size: 15,
+                              color: JournalMacroColors.energy(
+                                theme.brightness,
+                              ),
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -190,22 +193,22 @@ class MfpMealCard extends ConsumerWidget {
                       runSpacing: 4,
                       children: [
                         _MacroChip(
-                          icon: AppIcons.bread,
-                          letter: 'C',
-                          value: totals!.carbsKnown
-                              ? '${gramNumber.format(totals!.carbsG)}g'
-                              : '—',
-                        ),
-                        _MacroChip(
-                          icon: AppIcons.protein,
-                          letter: 'P',
+                          icon: AppIcons.zapFill,
+                          color: JournalMacroColors.protein(theme.brightness),
                           value: totals!.proteinKnown
                               ? '${gramNumber.format(totals!.proteinG)}g'
                               : '—',
                         ),
                         _MacroChip(
-                          icon: AppIcons.droplet,
-                          letter: 'F',
+                          icon: AppIcons.wheatFill,
+                          color: JournalMacroColors.carbs(theme.brightness),
+                          value: totals!.carbsKnown
+                              ? '${gramNumber.format(totals!.carbsG)}g'
+                              : '—',
+                        ),
+                        _MacroChip(
+                          icon: AppIcons.dropFill,
+                          color: JournalMacroColors.fat(theme.brightness),
                           value: totals!.fatKnown
                               ? '${gramNumber.format(totals!.fatG)}g'
                               : '—',
@@ -260,12 +263,12 @@ class MfpMealCard extends ConsumerWidget {
 class _MacroChip extends StatelessWidget {
   const _MacroChip({
     required this.icon,
-    required this.letter,
+    required this.color,
     required this.value,
   });
 
   final IconData icon;
-  final String letter;
+  final Color color;
   final String value;
 
   @override
@@ -275,15 +278,8 @@ class _MacroChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+        Icon(icon, size: 15, color: color),
         const SizedBox(width: 4),
-        Text(
-          '$letter ',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
         Text(
           value,
           style: theme.textTheme.bodySmall?.copyWith(

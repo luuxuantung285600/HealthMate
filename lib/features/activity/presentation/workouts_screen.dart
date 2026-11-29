@@ -12,9 +12,7 @@ import '../models/guided_workout.dart';
 import '../providers/activity_providers.dart';
 import '../providers/managed_workout_providers.dart';
 import '../providers/workout_exercise_provider.dart';
-import 'exercise_gif_preview.dart';
 import 'movement_media_preview.dart';
-import 'workout_tutorial_sheet.dart';
 import 'exercise_library_screen.dart';
 import 'workout_ui.dart';
 
@@ -65,11 +63,10 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF0D0F14) : Colors.white;
-    final titleInk = isDark ? const Color(0xFFF5F5F7) : const Color(0xFF111111);
-    final mutedInk = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF75757A);
-    final pillFill = isDark ? const Color(0xFF1A1D26) : const Color(0xFFF4F4F6);
-    final hairline = isDark ? const Color(0xFF1F222C) : const Color(0xFFEBEBEF);
+    final bgColor = isDark ? const Color(0xFF0A0A0C) : Colors.white;
+    final titleInk = isDark ? Colors.white : const Color(0xFF111111);
+    final mutedInk = isDark ? const Color(0xFF9A9AA0) : const Color(0xFF707072);
+    final pillFill = isDark ? const Color(0xFF1A1A1F) : const Color(0xFFF5F5F5);
 
     final day = localDateKey(ref.watch(localClockProvider));
     final logs = ref.watch(activityLogsProvider(day));
@@ -102,7 +99,7 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
           w.equipment.toLowerCase().contains(q);
     }).toList();
 
-    final bottomClearance = MediaQuery.paddingOf(context).bottom + 32;
+    final bottomClearance = MediaQuery.paddingOf(context).bottom + 96;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -116,18 +113,46 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
         leading: IconButton(
           tooltip: 'Thư viện động tác',
           onPressed: widget.onLibrary,
-          icon: Icon(AppIcons.menu, color: titleInk, size: 23),
+          icon: Icon(AppIcons.menu, color: titleInk, size: 22),
         ),
         title: Text(
           'Tập luyện',
           style: theme.textTheme.titleLarge?.copyWith(
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
             color: titleInk,
-            letterSpacing: -0.3,
+            letterSpacing: -0.6,
           ),
         ),
         actions: [
+          logs.when(
+            data: (items) => items.isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pillFill,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          '${totalActivityMinutes(items)} phút',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: titleInk,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+          ),
           IconButton(
             tooltip: 'Nguồn GIF và tập luyện an toàn',
             onPressed: () => showExerciseMediaInfo(context),
@@ -135,63 +160,14 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
           ),
           const SizedBox(width: 4),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: ColoredBox(
-            color: hairline,
-            child: const SizedBox(height: 1, width: double.infinity),
-          ),
-        ),
       ),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 800),
           child: ListView(
-            padding: EdgeInsets.fromLTRB(20, 18, 20, bottomClearance),
+            padding: EdgeInsets.fromLTRB(16, 2, 16, bottomClearance),
             children: [
-              TextField(
-                controller: _search,
-                textInputAction: TextInputAction.search,
-                style: theme.textTheme.bodyMedium?.copyWith(color: titleInk),
-                decoration: InputDecoration(
-                  hintText: 'Tìm kiếm',
-                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                    color: mutedInk,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 13,
-                  ),
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.only(left: 16, right: 10),
-                    child: Icon(AppIcons.search, size: 19, color: mutedInk),
-                  ),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 42,
-                    minHeight: 20,
-                  ),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Xóa từ khóa',
-                          onPressed: () => setState(_search.clear),
-                          icon: Icon(AppIcons.x, size: 17, color: mutedInk),
-                        ),
-                  filled: true,
-                  fillColor: pillFill,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(999),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(999),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 14),
               WorkoutSectionTabs(
                 sessionsSelected: true,
                 onLibrary: widget.onLibrary,
@@ -207,23 +183,23 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                       ...managed.requireValue.map((w) => w.tag).toSet(),
                     ])
                       Padding(
-                        padding: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
                           label: Text(filter ?? 'Tất cả'),
                           selected: _filter == filter,
                           showCheckmark: false,
                           visualDensity: VisualDensity.compact,
                           labelPadding: const EdgeInsets.symmetric(
-                            horizontal: 4,
+                            horizontal: 8,
                           ),
                           backgroundColor: pillFill,
                           selectedColor: titleInk,
                           side: BorderSide.none,
                           shape: const StadiumBorder(),
                           labelStyle: TextStyle(
-                            color: _filter == filter ? bgColor : mutedInk,
+                            color: _filter == filter ? bgColor : titleInk,
                             fontWeight: _filter == filter
-                                ? FontWeight.w600
+                                ? FontWeight.w700
                                 : FontWeight.w500,
                             fontSize: 13,
                           ),
@@ -233,96 +209,46 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                   ],
                 ),
               ),
-              const SizedBox(height: 22),
-              Text(
-                _filter ?? 'Chế độ kết hợp',
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: titleInk,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Sẵn sàng cho mọi thử thách. Bài tập kết hợp rèn luyện sức mạnh, điều hòa nhịp thở và sức bền cùng lúc. Bạn đã sẵn sàng khám phá giới hạn của mình?',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 15,
-                  height: 1.45,
-                  color: mutedInk,
-                ),
-              ),
-              const SizedBox(height: 22),
-              for (final workout in workouts) ...[
-                _WorkoutCard(workout: workout),
-                const SizedBox(height: 20),
-              ],
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: (_filter != null || _search.text.isNotEmpty)
-                    ? () => setState(() {
-                        _filter = null;
-                        _search.clear();
-                      })
-                    : widget.onLibrary,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    'Xem tất cả',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: mutedInk,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                decoration: BoxDecoration(
-                  border: Border.symmetric(
-                    horizontal: BorderSide(color: hairline),
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Row(
-                  children: [
-                    Icon(AppIcons.activity, color: mutedInk, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: logs.when(
-                        data: (items) => Text(
-                          items.isEmpty
-                              ? 'Chưa có vận động đã ghi'
-                              : '${totalActivityMinutes(items)} phút đã ghi nhận',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: mutedInk,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        loading: () => const Text('Đang tải vận động hôm nay…'),
-                        error: (_, _) => Row(
-                          children: [
-                            const Expanded(
-                              child: Text('Chưa tải được nhật ký hôm nay.'),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  ref.invalidate(activityLogsProvider(day)),
-                              child: const Text('Thử lại'),
-                            ),
-                          ],
+              const SizedBox(height: 16),
+              if (workouts.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Column(
+                    children: [
+                      Icon(AppIcons.workout, size: 34, color: mutedInk),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Không tìm thấy buổi tập phù hợp',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: mutedInk,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Thời lượng gồm thời gian chuẩn bị và nghỉ ở nhịp tiêu chuẩn. Khởi động riêng trước khi bắt đầu; dừng nếu đau, chóng mặt hoặc khó chịu.',
-                style: theme.textTheme.bodySmall?.copyWith(color: mutedInk),
-              ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _filter = null;
+                          _search.clear();
+                        }),
+                        child: Text(
+                          'Xem tất cả',
+                          style: TextStyle(
+                            color: titleInk,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                for (var i = 0; i < workouts.length; i++) ...[
+                  _NtcPosterCard(
+                    workout: workouts[i],
+                    featured: i == 0 && _filter == null,
+                    accentPaletteIndex: i,
+                  ),
+                  const SizedBox(height: 14),
+                ],
             ],
           ),
         ),
@@ -331,157 +257,189 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
   }
 }
 
-class _WorkoutCard extends ConsumerWidget {
-  const _WorkoutCard({required this.workout});
+class _NtcPosterCard extends ConsumerWidget {
+  const _NtcPosterCard({
+    required this.workout,
+    required this.featured,
+    required this.accentPaletteIndex,
+  });
+
   final GuidedWorkout workout;
+  final bool featured;
+  final int accentPaletteIndex;
+
+  static const _palettes = <List<Color>>[
+    [Color(0xFF1F2229), Color(0xFF0D0E12)],
+    [Color(0xFF25232B), Color(0xFF111015)],
+    [Color(0xFF1C2428), Color(0xFF0C1013)],
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final titleInk = isDark ? const Color(0xFFF5F5F7) : const Color(0xFF111111);
-    final mutedInk = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF75757A);
     final saved = ref.watch(savedWorkoutIdsProvider).contains(workout.id);
-
-    final movement = workout.movements
-        .where((item) => workoutExerciseIds.containsKey(item.id))
-        .firstOrNull;
-    final exercise = movement == null
-        ? null
-        : ref.watch(workoutExerciseProvider(movement.id));
-
-    Widget buildThumb(double height) => ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: exercise == null
-          ? SizedBox(
-              height: height,
-              width: double.infinity,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF3A3D45), Color(0xFF17181C)],
-                  ),
-                ),
-                child: Center(
-                  child: Icon(
-                    AppIcons.workout,
-                    size: 28,
-                    color: Colors.white.withValues(alpha: 0.85),
-                  ),
-                ),
-              ),
-            )
-          : ExerciseGifPreview(
-              entry: exercise,
-              autoLoad: true,
-              compact: true,
-              thumbnail: true,
-              height: height,
-            ),
-    );
-
     final durationLabel =
         '${workoutTime(WorkoutPace.standard.totalDuration(workout))} phút';
+    final colors = _palettes[accentPaletteIndex % _palettes.length];
 
-    final bookmarkButton = IconButton(
-      tooltip: saved ? 'Bỏ lưu buổi tập' : 'Lưu buổi tập',
-      onPressed: () =>
-          ref.read(savedWorkoutIdsProvider.notifier).toggle(workout.id),
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-      icon: Icon(
-        saved ? AppIcons.bookmarkFill : AppIcons.bookmarkMinus,
-        size: 21,
-        color: saved ? titleInk : mutedInk,
-      ),
-    );
-
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: ValueKey('workout-${workout.id}'),
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => context.push('${AppRoutes.workouts}/${workout.id}'),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final stacked =
-                MediaQuery.textScalerOf(context).scale(1) > 1.4 ||
-                constraints.maxWidth < 310;
-            final details = Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Material(
+        color: colors.last,
+        child: InkWell(
+          key: ValueKey('workout-${workout.id}'),
+          onTap: () => context.push('${AppRoutes.workouts}/${workout.id}'),
+          child: SizedBox(
+            height: featured ? 236 : 186,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Text(
-                  workout.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: titleInk,
-                    height: 1.28,
-                    letterSpacing: -0.2,
+                // Editorial dark studio gradient backdrop
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: colors,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Tiêu chuẩn · ${workout.equipment} · ${workout.tag}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 14,
-                    color: mutedInk,
-                    height: 1.35,
+                // Subtle athletic watermark silhouette on the right
+                Positioned(
+                  right: -18,
+                  top: featured ? 22 : 14,
+                  child: Icon(
+                    AppIcons.workout,
+                    size: featured ? 150 : 120,
+                    color: Colors.white.withValues(alpha: 0.06),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  durationLabel,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 14,
-                    color: mutedInk,
-                    height: 1.35,
+                // Bottom readability scrim
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.55),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            );
-
-            if (stacked) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  buildThumb(150),
-                  const SizedBox(height: 10),
-                  Row(
+                // Content overlay
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: details),
-                      bookmarkButton,
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              featured
+                                  ? 'NỔI BẬT · ${workout.tag.toUpperCase()}'
+                                  : workout.tag.toUpperCase(),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.0,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () => ref
+                                .read(savedWorkoutIdsProvider.notifier)
+                                .toggle(workout.id),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                saved
+                                    ? AppIcons.bookmarkFill
+                                    : AppIcons.bookmarkMinus,
+                                size: 17,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      Text(
+                        workout.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: featured ? 28 : 22,
+                          letterSpacing: -0.6,
+                          height: 1.08,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$durationLabel · ${workout.movements.length} động tác',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF111111),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 0,
+                              ),
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: () => context.push(
+                              '${AppRoutes.workouts}/${workout.id}/session?pace=standard',
+                            ),
+                            child: const Text(
+                              'Bắt đầu',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              );
-            }
-
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 104, height: 104, child: buildThumb(104)),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: details,
-                  ),
                 ),
-                const SizedBox(width: 8),
-                bookmarkButton,
               ],
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
@@ -499,33 +457,70 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   WorkoutPace _pace = WorkoutPace.standard;
   @override
   Widget build(BuildContext context) {
-    final workout = widget.workout, theme = Theme.of(context);
+    final workout = widget.workout;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF0A0A0C) : Colors.white;
+    final titleInk = isDark ? Colors.white : const Color(0xFF111111);
+    final mutedInk = isDark ? const Color(0xFF9A9AA0) : const Color(0xFF707072);
+    final pillFill = isDark ? const Color(0xFF1A1A1F) : const Color(0xFFF4F4F5);
+    final hairline = isDark ? const Color(0xFF1F1F24) : const Color(0xFFEAEAEA);
+
     final previewMovement =
         workout.movements
             .where((movement) => workoutExerciseIds.containsKey(movement.id))
             .firstOrNull ??
         workout.movements.first;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết buổi tập')),
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: bgColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text(
+          workout.tag.toUpperCase(),
+          style: theme.textTheme.labelMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+            color: mutedInk,
+          ),
+        ),
+        centerTitle: true,
+      ),
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+          decoration: BoxDecoration(
+            color: bgColor,
+            border: Border(top: BorderSide(color: hairline)),
+          ),
           child: Align(
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton.icon(
+                height: 54,
+                child: FilledButton(
                   key: const ValueKey('start-workout'),
-                  style: workoutButtonStyle(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: titleInk,
+                    foregroundColor: bgColor,
+                    shape: const StadiumBorder(),
+                  ),
                   onPressed: () => context.push(
                     '${AppRoutes.workouts}/${workout.id}/session?pace=${_pace.name}',
                   ),
-                  icon: const Icon(AppIcons.play, size: 20),
-                  label: Text(
-                    'Bắt đầu · ${workoutTime(_pace.totalDuration(workout))}',
+                  child: Text(
+                    'Bắt đầu buổi tập · ${workoutTime(_pace.totalDuration(workout))}',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.1,
+                    ),
                   ),
                 ),
               ),
@@ -538,44 +533,89 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 800),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
             children: [
-              WorkoutHeading(
-                eyebrow: workout.tag,
-                title: workout.name,
-                description: workout.subtitle,
-              ),
+              // Virtual-human GIF stage (no YouTube modal)
+              MovementMediaPreview(movement: previewMovement, height: 200),
               const SizedBox(height: 16),
-              MovementMediaPreview(
-                movement: previewMovement,
-                height: 230,
-                onTap: () => showWorkoutTutorial(context, previewMovement),
-              ),
               Text(
-                'Minh họa: ${previewMovement.name}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                workout.name,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: titleInk,
+                  letterSpacing: -0.6,
+                  height: 1.1,
                 ),
               ),
-              const SizedBox(height: 12),
-              WorkoutMetrics(
-                items: [
-                  (
-                    value: workoutTime(_pace.totalDuration(workout)),
-                    label: 'phút, gồm nghỉ',
+              const SizedBox(height: 6),
+              Text(
+                workout.subtitle,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: mutedInk,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 20),
+              // NTC hairline spec strip
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                decoration: BoxDecoration(
+                  border: Border.symmetric(
+                    horizontal: BorderSide(color: hairline),
                   ),
-                  (value: '${workout.movements.length}', label: 'động tác'),
-                  (value: '${_pace.roundsFor(workout)}', label: 'vòng tập'),
+                ),
+                child: Row(
+                  children: [
+                    _DetailStat(
+                      value: workoutTime(_pace.totalDuration(workout)),
+                      label: 'Phút',
+                      titleInk: titleInk,
+                      mutedInk: mutedInk,
+                    ),
+                    Container(width: 1, height: 30, color: hairline),
+                    _DetailStat(
+                      value: '${workout.movements.length}',
+                      label: 'Động tác',
+                      titleInk: titleInk,
+                      mutedInk: mutedInk,
+                    ),
+                    Container(width: 1, height: 30, color: hairline),
+                    _DetailStat(
+                      value: '${_pace.roundsFor(workout)} vòng',
+                      label: workout.equipment,
+                      titleInk: titleInk,
+                      mutedInk: mutedInk,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Text(
+                    'Nhịp tập',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: titleInk,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${_pace.workFor(workout)}s tập · ${_pace.restFor(workout)}s nghỉ',
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: mutedInk,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 28),
-              Text(
-                'Chọn nhịp tập',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -586,79 +626,83 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       label: Text(pace.labelFor(workout)),
                       selected: _pace == pace,
                       showCheckmark: false,
-                      selectedColor: theme.colorScheme.onSurface,
+                      backgroundColor: pillFill,
+                      selectedColor: titleInk,
+                      side: BorderSide.none,
                       labelStyle: TextStyle(
-                        color: _pace == pace
-                            ? theme.colorScheme.surface
-                            : theme.colorScheme.onSurface,
-                        fontWeight: FontWeight.w600,
+                        color: _pace == pace ? bgColor : titleInk,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                      shape: const StadiumBorder(),
                       onSelected: (_) => setState(() => _pace = pace),
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 24),
               Text(
-                '${_pace.workFor(workout)} giây tập · ${_pace.restFor(workout)} giây nghỉ · 5 giây chuẩn bị. Không nghỉ sau lượt cuối.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  height: 1.5,
+                'ĐỘNG TÁC (${workout.movements.length})',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
+                  color: mutedInk,
                 ),
               ),
-              const SizedBox(height: 28),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: theme.colorScheme.onSurface,
-                      width: 2,
-                    ),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Chuẩn bị',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(workout.equipment),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Khởi động riêng trước khi bắt đầu. Tập trong tầm thoải mái; bộ đếm không xác nhận động tác hay đo calo tiêu hao.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 32),
-              Text(
-                'Động tác trong mỗi vòng',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               for (var i = 0; i < workout.movements.length; i++)
                 MovementInstructionTile(
                   movement: workout.movements[i],
                   number: i + 1,
                   seconds: _pace.workFor(workout),
+                  isLast: i == workout.movements.length - 1,
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailStat extends StatelessWidget {
+  const _DetailStat({
+    required this.value,
+    required this.label,
+    required this.titleInk,
+    required this.mutedInk,
+  });
+
+  final String value;
+  final String label;
+  final Color titleInk;
+  final Color mutedInk;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Column(
+          children: [
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: titleInk,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(color: mutedInk),
+            ),
+          ],
         ),
       ),
     );
@@ -670,10 +714,12 @@ class MovementInstructionTile extends StatefulWidget {
     required this.movement,
     required this.number,
     required this.seconds,
+    this.isLast = false,
     super.key,
   });
   final WorkoutMovement movement;
   final int number, seconds;
+  final bool isLast;
   @override
   State<MovementInstructionTile> createState() =>
       _MovementInstructionTileState();
@@ -682,64 +728,79 @@ class MovementInstructionTile extends StatefulWidget {
 class _MovementInstructionTileState extends State<MovementInstructionTile> {
   bool _open = false;
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-    ),
-    child: ExpansionTile(
-      tilePadding: const EdgeInsets.symmetric(vertical: 6),
-      shape: const Border(),
-      collapsedShape: const Border(),
-      key: ValueKey('movement-${widget.number}'),
-      leading: Container(
-        width: 36,
-        height: 36,
-        alignment: Alignment.center,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final titleInk = isDark ? Colors.white : const Color(0xFF111111);
+    final mutedInk = isDark ? const Color(0xFF9A9AA0) : const Color(0xFF707072);
+    final hairline = isDark ? const Color(0xFF1F1F24) : const Color(0xFFEAEAEA);
 
-        child: Text(
-          '${widget.number}'.padLeft(2, '0'),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: widget.isLast
+            ? null
+            : Border(bottom: BorderSide(color: hairline)),
+      ),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(vertical: 4),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        key: ValueKey('movement-${widget.number}'),
+        leading: SizedBox(
+          width: 30,
+          child: Text(
+            '${widget.number}'.padLeft(2, '0'),
+            style: TextStyle(
+              color: mutedInk,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        title: Text(
+          widget.movement.name,
           style: TextStyle(
-            color: workoutAccent(context),
             fontWeight: FontWeight.w700,
+            fontSize: 15,
+            color: titleInk,
           ),
         ),
-      ),
-      title: Text(
-        widget.movement.name,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      subtitle: Text('${widget.seconds} giây · ${widget.movement.focus}'),
-      onExpansionChanged: (value) => setState(() => _open = value),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_open)
-                Center(
-                  child: MovementMediaPreview(
-                    movement: widget.movement,
-                    onTap: () => showWorkoutTutorial(context, widget.movement),
+        subtitle: Text(
+          '${widget.seconds}s · ${widget.movement.focus}',
+          style: TextStyle(fontSize: 12.5, color: mutedInk),
+        ),
+        onExpansionChanged: (value) => setState(() => _open = value),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_open)
+                  Center(
+                    child: MovementMediaPreview(
+                      movement: widget.movement,
+                      height: 165,
+                    ),
                   ),
+                for (var i = 0; i < widget.movement.steps.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '${i + 1}. ${widget.movement.steps[i]}',
+                      style: theme.textTheme.bodySmall?.copyWith(height: 1.45),
+                    ),
+                  ),
+                Text(
+                  'Nhẹ hơn: ${widget.movement.easier}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: mutedInk),
                 ),
-              for (var i = 0; i < widget.movement.steps.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('${i + 1}. ${widget.movement.steps[i]}'),
-                ),
-              Text(
-                'Nhẹ hơn: ${widget.movement.easier}',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
