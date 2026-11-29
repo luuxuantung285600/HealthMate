@@ -12,6 +12,7 @@ import '../models/guided_workout.dart';
 import '../providers/activity_providers.dart';
 import '../providers/managed_workout_providers.dart';
 import '../providers/workout_exercise_provider.dart';
+import 'exercise_gif_preview.dart';
 import 'movement_media_preview.dart';
 import 'exercise_library_screen.dart';
 import 'workout_ui.dart';
@@ -52,6 +53,7 @@ class _TimedWorkouts extends ConsumerStatefulWidget {
 class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
   final _search = TextEditingController();
   String? _filter;
+  bool _savedOnly = false;
 
   @override
   void dispose() {
@@ -89,8 +91,14 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
       );
     }
 
+    final savedIds = ref.watch(savedWorkoutIdsProvider);
+    final savedWorkoutCount = managed.requireValue
+        .where((w) => savedIds.contains(w.id))
+        .length;
+
     final q = _search.text.trim().toLowerCase();
     final workouts = managed.requireValue.where((w) {
+      if (_savedOnly && !savedIds.contains(w.id)) return false;
       if (_filter != null && w.tag != _filter) return false;
       if (q.isEmpty) return true;
       return w.name.toLowerCase().contains(q) ||
@@ -152,6 +160,32 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                   ),
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
+          ),
+          // Favorite workouts toggle button beside the (i) info button
+          Badge(
+            isLabelVisible: savedWorkoutCount > 0,
+            label: Text('$savedWorkoutCount'),
+            backgroundColor: titleInk,
+            textColor: bgColor,
+            offset: const Offset(-4, 4),
+            child: IconButton(
+              key: const ValueKey('toggle-saved-workouts'),
+              tooltip: _savedOnly ? 'Hiện tất cả buổi tập' : 'Bài tập yêu thích',
+              onPressed: () => setState(() => _savedOnly = !_savedOnly),
+              icon: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: _savedOnly ? titleInk : pillFill,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _savedOnly ? AppIcons.bookmarkFill : AppIcons.bookmarkMinus,
+                  color: _savedOnly ? bgColor : titleInk,
+                  size: 17,
+                ),
+              ),
+            ),
           ),
           IconButton(
             tooltip: 'Nguồn GIF và tập luyện an toàn',
@@ -215,10 +249,16 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                   padding: const EdgeInsets.symmetric(vertical: 40),
                   child: Column(
                     children: [
-                      Icon(AppIcons.workout, size: 34, color: mutedInk),
+                      Icon(
+                        _savedOnly ? AppIcons.bookmarkMinus : AppIcons.workout,
+                        size: 34,
+                        color: mutedInk,
+                      ),
                       const SizedBox(height: 10),
                       Text(
-                        'Không tìm thấy buổi tập phù hợp',
+                        _savedOnly
+                            ? 'Chưa có buổi tập yêu thích nào'
+                            : 'Không tìm thấy buổi tập phù hợp',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: mutedInk,
                         ),
@@ -226,6 +266,7 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: () => setState(() {
+                          _savedOnly = false;
                           _filter = null;
                           _search.clear();
                         }),
@@ -244,7 +285,7 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                 for (var i = 0; i < workouts.length; i++) ...[
                   _NtcPosterCard(
                     workout: workouts[i],
-                    featured: i == 0 && _filter == null,
+                    featured: i == 0 && _filter == null && !_savedOnly,
                     accentPaletteIndex: i,
                   ),
                   const SizedBox(height: 14),
@@ -270,8 +311,8 @@ class _NtcPosterCard extends ConsumerWidget {
 
   static const _palettes = <List<Color>>[
     [Color(0xFF1F2229), Color(0xFF0D0E12)],
-    [Color(0xFF25232B), Color(0xFF111015)],
-    [Color(0xFF1C2428), Color(0xFF0C1013)],
+    [Color(0xFF23212A), Color(0xFF0F0E14)],
+    [Color(0xFF1B2227), Color(0xFF0C1013)],
   ];
 
   @override
@@ -282,20 +323,28 @@ class _NtcPosterCard extends ConsumerWidget {
         '${workoutTime(WorkoutPace.standard.totalDuration(workout))} phút';
     final colors = _palettes[accentPaletteIndex % _palettes.length];
 
+    final movement = workout.movements
+        .where((item) => workoutExerciseIds.containsKey(item.id))
+        .firstOrNull;
+    final exercise = movement == null
+        ? null
+        : ref.watch(workoutExerciseProvider(movement.id));
+
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Material(
         color: colors.last,
         child: InkWell(
           key: ValueKey('workout-${workout.id}'),
           onTap: () => context.push('${AppRoutes.workouts}/${workout.id}'),
           child: SizedBox(
-            height: featured ? 236 : 186,
+            // Unified card height and typography across all workout cards
+            height: 206,
             width: double.infinity,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Editorial dark studio gradient backdrop
+                // 1. Dark studio gradient backdrop
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -305,30 +354,65 @@ class _NtcPosterCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                // Subtle athletic watermark silhouette on the right
+                // 2. Virtual-human exercise GIF character on the LEFT side,
+                // background-stripped & gently dimmed into the dark surface
+                if (exercise != null)
+                  Positioned(
+                    left: -6,
+                    top: 10,
+                    bottom: 0,
+                    width: 176,
+                    child: IgnorePointer(
+                      child: ExerciseGifPreview(
+                        entry: exercise,
+                        autoLoad: true,
+                        posterBackdrop: true,
+                      ),
+                    ),
+                  ),
+                // Subtle athletic watermark on far right
                 Positioned(
-                  right: -18,
-                  top: featured ? 22 : 14,
+                  right: -20,
+                  top: 18,
                   child: Icon(
                     AppIcons.workout,
-                    size: featured ? 150 : 120,
-                    color: Colors.white.withValues(alpha: 0.06),
+                    size: 132,
+                    color: Colors.white.withValues(alpha: 0.045),
                   ),
                 ),
-                // Bottom readability scrim
+                // 3. Smooth horizontal + vertical gradient scrim so the character
+                // melts naturally into the dark card while face/silhouette stay crisp
+                // and all typography remains high-contrast and effortless to read
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      stops: const [0.0, 0.42, 0.78, 1.0],
+                      colors: [
+                        colors.last.withValues(alpha: 0.18),
+                        colors.last.withValues(alpha: 0.34),
+                        colors.last.withValues(alpha: 0.72),
+                        colors.last.withValues(alpha: 0.88),
+                      ],
+                    ),
+                  ),
+                ),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.48, 1.0],
                       colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.55),
+                        Colors.black.withValues(alpha: 0.18),
+                        Colors.black.withValues(alpha: 0.28),
+                        Colors.black.withValues(alpha: 0.82),
                       ],
                     ),
                   ),
                 ),
-                // Content overlay
+                // 4. Unified foreground typography & controls
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -338,12 +422,12 @@ class _NtcPosterCard extends ConsumerWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
+                              horizontal: 10,
+                              vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(4),
+                              color: Colors.white.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
                               featured
@@ -353,7 +437,7 @@ class _NtcPosterCard extends ConsumerWidget {
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1.0,
-                                fontSize: 10,
+                                fontSize: 10.5,
                               ),
                             ),
                           ),
@@ -364,10 +448,12 @@ class _NtcPosterCard extends ConsumerWidget {
                                 .read(savedWorkoutIdsProvider.notifier)
                                 .toggle(workout.id),
                             child: Container(
-                              width: 34,
-                              height: 34,
+                              width: 36,
+                              height: 36,
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.12),
+                                color: saved
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.14),
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
@@ -375,7 +461,9 @@ class _NtcPosterCard extends ConsumerWidget {
                                     ? AppIcons.bookmarkFill
                                     : AppIcons.bookmarkMinus,
                                 size: 17,
-                                color: Colors.white,
+                                color: saved
+                                    ? const Color(0xFF111111)
+                                    : Colors.white,
                               ),
                             ),
                           ),
@@ -384,14 +472,14 @@ class _NtcPosterCard extends ConsumerWidget {
                       const Spacer(),
                       Text(
                         workout.name,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.headlineSmall?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
-                          fontSize: featured ? 28 : 22,
-                          letterSpacing: -0.6,
-                          height: 1.08,
+                          fontSize: 24,
+                          letterSpacing: -0.5,
+                          height: 1.12,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -403,8 +491,9 @@ class _NtcPosterCard extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.78),
+                                color: Colors.white.withValues(alpha: 0.82),
                                 fontWeight: FontWeight.w600,
+                                fontSize: 13.5,
                               ),
                             ),
                           ),
@@ -414,10 +503,10 @@ class _NtcPosterCard extends ConsumerWidget {
                               backgroundColor: Colors.white,
                               foregroundColor: const Color(0xFF111111),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
+                                horizontal: 18,
                                 vertical: 0,
                               ),
-                              minimumSize: const Size(0, 34),
+                              minimumSize: const Size(0, 36),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               shape: const StadiumBorder(),
                             ),
@@ -428,7 +517,7 @@ class _NtcPosterCard extends ConsumerWidget {
                               'Bắt đầu',
                               style: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                fontSize: 12.5,
+                                fontSize: 13,
                               ),
                             ),
                           ),

@@ -27,6 +27,7 @@ class ExerciseLibraryScreen extends ConsumerStatefulWidget {
 class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
   final _search = TextEditingController();
   String? _region, _equipment;
+  bool _savedOnly = false;
 
   @override
   void dispose() {
@@ -38,6 +39,7 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
     _search.clear();
     _region = null;
     _equipment = null;
+    _savedOnly = false;
   });
 
   Future<void> _showFilters() async {
@@ -193,6 +195,9 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
     );
 
     final library = ref.watch(exerciseLibraryProvider);
+    final savedIds = ref.watch(savedWorkoutIdsProvider);
+    final savedExerciseCount =
+        library.value?.where((e) => savedIds.contains(e.id)).length ?? 0;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -215,6 +220,31 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
         ),
         actions: [
           if (!showMenuLeading) filterButton,
+          Badge(
+            isLabelVisible: savedExerciseCount > 0,
+            label: Text('$savedExerciseCount'),
+            backgroundColor: titleInk,
+            textColor: bgColor,
+            offset: const Offset(-4, 4),
+            child: IconButton(
+              key: const ValueKey('toggle-saved-exercises'),
+              tooltip: _savedOnly ? 'Hiện tất cả động tác' : 'Động tác yêu thích',
+              onPressed: () => setState(() => _savedOnly = !_savedOnly),
+              icon: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: _savedOnly ? titleInk : pillFill,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _savedOnly ? AppIcons.bookmarkFill : AppIcons.bookmarkMinus,
+                  color: _savedOnly ? bgColor : titleInk,
+                  size: 17,
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Nguồn GIF và tập luyện an toàn',
             onPressed: () => showExerciseMediaInfo(context),
@@ -258,19 +288,27 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
               ),
             ),
             data: (entries) {
-              final filtered = filterExerciseLibrary(
+              final baseFiltered = filterExerciseLibrary(
                 entries,
                 query: _search.text,
                 region: _region,
                 equipment: _equipment,
               );
+              final filtered = _savedOnly
+                  ? baseFiltered
+                        .where((e) => savedIds.contains(e.id))
+                        .toList(growable: false)
+                  : baseFiltered;
               final hasFilters =
                   _search.text.isNotEmpty ||
                   _region != null ||
-                  _equipment != null;
+                  _equipment != null ||
+                  _savedOnly;
               final bottomClearance = MediaQuery.paddingOf(context).bottom + 32;
 
-              final sectionTitle = _region != null
+              final sectionTitle = _savedOnly
+                  ? 'Động tác yêu thích'
+                  : _region != null
                   ? (exerciseRegions[_region!] ?? 'Chế độ kết hợp')
                   : 'Chế độ kết hợp';
 

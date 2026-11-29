@@ -1,9 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/config/app_feature_flags.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_feature_visuals.dart';
 import '../../../core/theme/app_icons.dart';
@@ -19,59 +20,104 @@ import '../../auth/models/auth_failure.dart';
 import '../../auth/presentation/account_security_dialogs.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../data_export/presentation/journal_export_dialog.dart';
-import '../../nutrition_targets/presentation/nutrition_target_card.dart';
+import '../../journal/presentation/journal_nutrition_overview.dart';
+import '../../nutrition_targets/models/nutrition_target.dart';
+import '../../nutrition_targets/presentation/nutrition_target_form.dart';
+import '../../nutrition_targets/providers/nutrition_target_providers.dart';
 import '../../premium/providers/premium_providers.dart';
-import '../../weekly_reflection/providers/weekly_reflection_providers.dart';
 import '../models/body_metric.dart';
+import '../models/health_goal.dart';
 import '../models/profile_appearance.dart';
 import '../models/profile_failure.dart';
-import '../models/profile_validation.dart';
 import '../models/user_profile.dart';
 import '../providers/profile_providers.dart';
-import 'body_metric_form_dialog.dart';
-import 'delete_body_metric_dialog.dart';
-import 'personal_overview.dart';
 import 'profile_form_dialog.dart';
 import 'profile_identity_dialog.dart';
-import 'weight_chart.dart';
+import 'profile_stats_screens.dart';
 
 BoxDecoration _modernCardDecoration(BuildContext context) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   return BoxDecoration(
-    color: isDark ? const Color(0xFF161922) : Colors.white,
-    borderRadius: BorderRadius.circular(22),
+    color: isDark ? const Color(0xFF1B1F2C) : Colors.white,
+    borderRadius: BorderRadius.circular(18),
     border: Border.all(
-      color: isDark ? const Color(0xFF242836) : const Color(0xFFE9ECF2),
+      color: isDark ? const Color(0xFF292E40) : const Color(0xFFE6EAF2),
     ),
     boxShadow: isDark
         ? null
         : [
             BoxShadow(
-              color: const Color(0xFF0F172A).withValues(alpha: 0.035),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
+              color: const Color(0xFF0F172A).withValues(alpha: 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
             ),
           ],
   );
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
+/// Large outer rounded container that groups related profile items into one
+/// clear visual section, where every child item sits in its own inner rounded box.
+class _ProfileSectionGroup extends StatelessWidget {
+  const _ProfileSectionGroup({
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
+
   final String title;
+  final IconData icon;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
-      child: Text(
-        title.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.9,
-          color: isDark ? const Color(0xFF8E95A5) : const Color(0xFF6B7280),
-        ),
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final shellBg = isDark ? const Color(0xFF12151F) : const Color(0xFFECEFF6);
+    final shellBorder = isDark
+        ? const Color(0xFF232838)
+        : const Color(0xFFE0E4EE);
+    final headerInk = isDark
+        ? const Color(0xFFA7B0C2)
+        : const Color(0xFF4B5563);
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      decoration: BoxDecoration(
+        color: shellBg,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: shellBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 11),
+            child: Row(
+              children: [
+                Icon(icon, size: 15, color: headerInk),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    title.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.85,
+                      color: headerInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: 9),
+            children[i],
+          ],
+        ],
       ),
     );
   }
@@ -83,14 +129,12 @@ class _ModernMenuTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
-    this.icon,
     required this.onTap,
   });
 
   final String title;
   final String? subtitle;
   final Widget? leading;
-  final IconData? icon;
   final VoidCallback onTap;
 
   @override
@@ -101,51 +145,53 @@ class _ModernMenuTile extends StatelessWidget {
     final mutedInk = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
     final hideLeading = MediaQuery.textScalerOf(context).scale(1) > 1.5;
 
-    Widget? resolvedLeading;
-    if (!hideLeading) {
-      if (leading != null) {
-        resolvedLeading = leading;
-      } else if (icon != null) {
-        resolvedLeading = Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF222634) : const Color(0xFFF3F4F8),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Icon(icon, size: 19, color: titleInk),
-        );
-      }
-    }
-
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: resolvedLeading,
-      title: Text(
-        title,
-        style: theme.textTheme.titleSmall?.copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: titleInk,
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1B1F2C) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? const Color(0xFF292E40) : const Color(0xFFE6EAF2),
         ),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                subtitle!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 12.8,
-                  color: mutedInk,
-                  height: 1.35,
-                ),
-              ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 3,
+          ),
+          leading: hideLeading ? null : leading,
+          title: Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontSize: 14.8,
+              fontWeight: FontWeight.w600,
+              color: titleInk,
             ),
-      trailing: Icon(AppIcons.chevronRight, size: 18, color: mutedInk),
-      onTap: onTap,
+          ),
+          subtitle: subtitle == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12.5,
+                      color: mutedInk,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+          trailing: Icon(AppIcons.chevronRight, size: 17, color: mutedInk),
+          onTap: onTap,
+        ),
+      ),
     );
   }
 }
@@ -162,7 +208,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _cursors = <BodyMetricCursor?>[null];
   int _page = 0;
   final _profileAnchor = GlobalKey();
-  final _metricsAnchor = GlobalKey();
   final _accountAnchor = GlobalKey();
 
   void _jumpTo(GlobalKey key) {
@@ -187,9 +232,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         : const Color(0xFFE5E8F0);
     final titleInk = isDark ? const Color(0xFFF5F6FA) : const Color(0xFF111318);
     final mutedInk = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
-    final dividerCol = isDark
-        ? const Color(0xFF222634)
-        : const Color(0xFFF0F2F6);
 
     final selectedMode = ref.watch(themeModeProvider);
     final user = ref.watch(authSessionProvider).value;
@@ -208,6 +250,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final metricState = pageState.whenData((page) => page.metrics);
     final today = localDateOnly(ref.watch(localClockProvider));
     final latest = ref.watch(latestBodyMetricProvider(today));
+    final targetAsync = ref.watch(nutritionTargetProvider(localDateKey(today)));
     final profile =
         !profileState.isLoading &&
             !profileState.hasError &&
@@ -221,46 +264,56 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         : const <BodyMetric>[];
     final canEdit = profile != null && !profileAction.isLoading;
 
-    Widget jumpChip({
-      required Key key,
-      required IconData icon,
-      required String label,
-      required VoidCallback onTap,
-    }) => ActionChip(
-      key: key,
-      avatar: Icon(icon, size: 16, color: titleInk),
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: titleInk,
-        ),
-      ),
-      backgroundColor: pillBg,
-      side: BorderSide(color: pillBorder),
-      shape: const StadiumBorder(),
-      onPressed: onTap,
-    );
+    final displayName =
+        (profile?.displayName.trim().isNotEmpty == true
+                ? profile!.displayName
+                : user?.email?.split('@').first) ??
+            'Người dùng';
+    final initialLetter = displayName.trim().isEmpty
+        ? 'H'
+        : displayName.trim().characters.first.toUpperCase();
+    final joinedDate = profile?.createdAt;
+    final latestMetric = latest.value?.isNotEmpty == true
+        ? latest.value!.first
+        : (metrics.isNotEmpty ? metrics.first : null);
+    final initialMetric = metrics.isNotEmpty ? metrics.last : latestMetric;
+    int? ageYears;
+    if (profile?.birthDate != null) {
+      final bd = profile!.birthDate!;
+      var years = today.year - bd.year;
+      if (today.month < bd.month ||
+          (today.month == bd.month && today.day < bd.day)) {
+        years--;
+      }
+      ageYears = years >= 0 ? years : null;
+    }
+    final numFmt = NumberFormat('0.#', 'vi');
+    final accent = JournalMacroColors.energy(theme.brightness);
+
+    void openPage(Widget screen) {
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(builder: (_) => screen),
+      );
+    }
 
     final page = ColoredBox(
       color: profile?.appearance.background == null
           ? canvasBg
           : Colors.transparent,
       child: FeaturePage(
-        contentPadding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+        contentPadding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
         titleStyle: theme.textTheme.headlineSmall?.copyWith(
-          fontSize: 22,
-          fontWeight: FontWeight.w700,
+          fontSize: 23,
+          fontWeight: FontWeight.w800,
           color: titleInk,
-          letterSpacing: -0.4,
+          letterSpacing: -0.5,
         ),
         headerAction: IconButton(
           tooltip: 'Tài khoản và cài đặt',
           style: IconButton.styleFrom(
             backgroundColor: isDark
-                ? const Color(0xFF1F222E)
-                : const Color(0xFFEBEBEF),
+                ? const Color(0xFF1F2330)
+                : const Color(0xFFEAECEF),
             foregroundColor: titleInk,
             minimumSize: const Size(40, 40),
             fixedSize: const Size(40, 40),
@@ -270,39 +323,87 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           icon: const Icon(AppIcons.settings2, size: 19),
           onPressed: () => _jumpTo(_accountAnchor),
         ),
-        title: 'Không gian cá nhân',
+        title: 'Hồ sơ cá nhân',
         subtitle: '',
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          // 1. Centered Avatar + Name + Join date (Batch 1 Image 1)
+          Column(
             children: [
-              jumpChip(
-                key: const ValueKey('jump-profile'),
-                icon: AppIcons.userRound,
-                label: 'Hồ sơ',
-                onTap: () => _jumpTo(_profileAnchor),
+              GestureDetector(
+                onTap: !canEdit
+                    ? null
+                    : () => _editIdentity(context, ref, profile),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 88,
+                      height: 88,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isDark
+                            ? const Color(0xFF1B1F2C)
+                            : const Color(0xFFE9ECF4),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : Colors.black.withValues(alpha: 0.08),
+                          width: 2,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: profile?.appearance.avatar != null
+                          ? Image.memory(
+                              profile!.appearance.avatar!.bytes,
+                              fit: BoxFit.cover,
+                            )
+                          : Center(
+                              child: Text(
+                                initialLetter,
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: titleInk,
+                                ),
+                              ),
+                            ),
+                    ),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF282D3D)
+                              : Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: pillBorder, width: 1.5),
+                        ),
+                        child: Icon(AppIcons.plus, size: 15, color: titleInk),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              jumpChip(
-                key: const ValueKey('jump-weight'),
-                icon: AppIcons.weight,
-                label: 'Cân nặng',
-                onTap: () => _jumpTo(_metricsAnchor),
+              const SizedBox(height: 12),
+              Text(
+                displayName,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 21,
+                  color: titleInk,
+                ),
               ),
-              jumpChip(
-                key: const ValueKey('jump-account'),
-                icon: AppIcons.userRoundCog,
-                label: 'Tài khoản',
-                onTap: () => _jumpTo(_accountAnchor),
-              ),
+              if (joinedDate != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  'Đã tham gia từ ${DateFormat('dd/MM/yyyy').format(joinedDate)}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: mutedInk),
+                ),
+              ],
             ],
-          ),
-          const SizedBox(height: 14),
-          PersonalOverview(
-            onEdit: !canEdit ? null : () => _editProfile(context, ref, profile),
-            onCustomize: !canEdit
-                ? null
-                : () => _editIdentity(context, ref, profile),
           ),
           if (profileAction.isLoading) ...[
             const SizedBox(height: 12),
@@ -319,345 +420,384 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ref.read(profileControllerProvider.notifier).clearError(),
             ),
           ],
-          const SizedBox(height: 14),
-          // Premium Spotlight Banner
+          const SizedBox(height: 18),
+
+          // 2. Warm Gold Premium Banner (Batch 1 Image 1)
           Container(
+            key: const ValueKey('open-premium'),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
+              gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: isDark
-                    ? const [Color(0xFF231D38), Color(0xFF1A1829)]
-                    : const [Color(0xFFF3EEFF), Color(0xFFFDF2F8)],
+                colors: [Color(0xFFFFF5D6), Color(0xFFFDE68A)],
               ),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: isDark
-                    ? const Color(0xFF382E5C)
-                    : const Color(0xFFE5DBFF),
-              ),
+              borderRadius: BorderRadius.circular(20),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Material(
-              type: MaterialType.transparency,
-              child: _ModernMenuTile(
-                key: const ValueKey('open-premium'),
-                leading: const FeatureIconBadge(AppFeatureVisual.premium),
-                title: 'HealthMate Premium',
-                subtitle: ref.watch(premiumDemoEnabledProvider)
-                    ? 'Demo không thu tiền · Trải nghiệm trọn tính năng AI'
-                    : 'Gói đăng ký qua Google Play',
-                onTap: () => context.push(AppRoutes.premium),
-              ),
-            ),
-          ),
-
-          const _SectionHeader('Thông số cơ thể & mục tiêu'),
-          _ProfileCard(
-            key: _profileAnchor,
-            state: profileState,
-            profile: profile,
-            onEdit: !canEdit ? null : () => _editProfile(context, ref, profile),
-            onRetry: () => _retryProfile(ref),
-          ),
-          if (profile != null &&
-              !latest.isLoading &&
-              !latest.hasError &&
-              latest.value?.isNotEmpty == true) ...[
-            const SizedBox(height: 12),
-            _BmiCard(profile: profile, latestMetric: latest.value!.first),
-          ],
-          if (profile != null && latest.hasError) ...[
-            const SizedBox(height: 12),
-            Container(
-              decoration: _modernCardDecoration(context),
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: _LoadError(
-                message: 'Chưa tải được lần cân mới nhất để tính BMI.',
-                onRetry: () => ref.invalidate(latestBodyMetricProvider(today)),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          _MetricsCard(
-            key: _metricsAnchor,
-            state: metricState,
-            metrics: metrics,
-            onAdd: !canEdit ? null : () => _editMetric(context, ref),
-            busy: profileAction.isLoading,
-            onEdit: (metric) => _editMetric(context, ref, metric: metric),
-            onDelete: (metric) => _deleteMetric(context, ref, metric),
-            onRetry: () => ref.invalidate(bodyMetricPageProvider(pageCursor)),
-            pageNumber: _page + 1,
-            onNewer: _page == 0 || profileAction.isLoading
-                ? null
-                : () => setState(() => _page--),
-            onOlder:
-                profileAction.isLoading ||
-                    pageState.isLoading ||
-                    pageState.hasError ||
-                    pageState.value?.hasMore != true
-                ? null
-                : () {
-                    final next = pageState.value!.nextCursor;
-                    if (next == null) return;
-                    setState(() {
-                      if (_cursors.length > _page + 1) {
-                        _cursors.removeRange(_page + 1, _cursors.length);
-                      }
-                      _cursors.add(next);
-                      _page++;
-                    });
-                  },
-          ),
-          const SizedBox(height: 12),
-          NutritionTargetCard(
-            day: localDateOnly(ref.watch(localClockProvider)),
-          ),
-
-          const _SectionHeader('Tiện ích sức khỏe'),
-          Container(
-            decoration: _modernCardDecoration(context),
-            clipBehavior: Clip.antiAlias,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                children: [
-                  _ModernMenuTile(
-                    key: const ValueKey('open-wellness'),
-                    leading: const FeatureIconBadge(AppFeatureVisual.wellness),
-                    title: 'Thói quen & kế hoạch',
-                    subtitle:
-                        'Nhắc bữa · Thực đơn · Bước chân · Giấc ngủ · Dưỡng chất',
-                    onTap: () => context.push(AppRoutes.wellness),
-                  ),
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-workouts'),
-                    leading: const FeatureIconBadge(AppFeatureVisual.workout),
-                    title: 'Tập luyện',
-                    subtitle: 'Buổi tập ngắn · hướng dẫn · đồng hồ tập/nghỉ',
-                    onTap: () => context.push(AppRoutes.workouts),
-                  ),
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-goals-quests'),
-                    leading: const FeatureIconBadge(AppFeatureVisual.goals),
-                    title: 'Mục tiêu và nhiệm vụ hằng ngày',
-                    subtitle: 'Theo dõi chuỗi ngày duy trì thói quen tốt',
-                    onTap: () => context.go(AppRoutes.quest),
-                  ),
-                  if (ref.watch(appFeatureFlagsProvider).chatbotEnabled) ...[
-                    Divider(height: 1, indent: 68, color: dividerCol),
-                    _ModernMenuTile(
-                      key: const ValueKey('open-chat'),
-                      leading: const FeatureIconBadge(AppFeatureVisual.chatbot),
-                      title: 'Trò chuyện cùng HealthMate',
-                      subtitle: 'Tra cứu nhật ký và kiến thức dinh dưỡng AI',
-                      onTap: () => context.go(AppRoutes.chat),
-                    ),
-                  ],
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-food-library'),
-                    leading: const FeatureIconBadge(AppFeatureVisual.nutrition),
-                    title: 'Thư viện món của tôi',
-                    subtitle: 'Món cá nhân, công thức và khẩu phần',
-                    onTap: () => context.push(AppRoutes.foodLibrary),
-                  ),
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-personalization'),
-                    icon: AppIcons.slidersHorizontal,
-                    title: 'Cá nhân hóa thêm',
-                    subtitle: profile?.personalization == null
-                        ? 'Bổ sung mục tiêu và thói quen khi bạn sẵn sàng'
-                        : profile!.personalization!.segmentLabels.join(' · '),
-                    onTap: () => context.push(AppRoutes.personalization),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const _SectionHeader('Giao diện & dữ liệu'),
-          Container(
-            decoration: _modernCardDecoration(context),
-            clipBehavior: Clip.antiAlias,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(AppIcons.sun, size: 18, color: titleInk),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Giao diện',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: titleInk,
-                                ),
-                              ),
-                            ),
-                          ],
+            padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ref.watch(premiumDemoEnabledProvider)
+                            ? 'Trải nghiệm toàn bộ tính năng Premium'
+                            : 'Nâng cấp HealthMate Premium',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: const Color(0xFF1F1600),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          height: 1.25,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Lựa chọn này được giữ lại trên thiết bị.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: mutedInk,
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFF59E0B),
+                          foregroundColor: const Color(0xFF1F1600),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 8,
+                          ),
+                          minimumSize: const Size(0, 36),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () => context.push(AppRoutes.premium),
+                        child: const Text(
+                          'Trải nghiệm ngay',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final option in const [
-                              (
-                                mode: ThemeMode.system,
-                                label: 'Thiết bị',
-                                icon: AppIcons.smartphone,
-                              ),
-                              (
-                                mode: ThemeMode.light,
-                                label: 'Sáng',
-                                icon: AppIcons.sun,
-                              ),
-                              (
-                                mode: ThemeMode.dark,
-                                label: 'Tối',
-                                icon: AppIcons.moon,
-                              ),
-                            ])
-                              ChoiceChip(
-                                showCheckmark: false,
-                                avatar: Icon(
-                                  option.icon,
-                                  size: 16,
-                                  color: selectedMode == option.mode
-                                      ? (isDark ? Colors.black : Colors.white)
-                                      : mutedInk,
-                                ),
-                                label: Text(option.label),
-                                selected: selectedMode == option.mode,
-                                backgroundColor: isDark
-                                    ? const Color(0xFF222634)
-                                    : const Color(0xFFF3F4F8),
-                                selectedColor: titleInk,
-                                side: BorderSide.none,
-                                shape: const StadiumBorder(),
-                                labelStyle: TextStyle(
-                                  color: selectedMode == option.mode
-                                      ? (isDark ? Colors.black : Colors.white)
-                                      : titleInk,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                                onSelected: (_) async {
-                                  try {
-                                    await ref
-                                        .read(themeModeProvider.notifier)
-                                        .setMode(option.mode);
-                                  } catch (_) {
-                                    if (context.mounted) {
-                                      _showSaved(
-                                        context,
-                                        'Chưa thể lưu lựa chọn giao diện.',
-                                      );
-                                    }
-                                  }
-                                },
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                              ),
-                          ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Icon(
+                    AppIcons.crown,
+                    size: 30,
+                    color: Color(0xFFD97706),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 3. 3-Column Body Stats Strip: Tuổi | Chiều cao | Cân nặng
+          Container(
+            key: _profileAnchor,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+            decoration: _modernCardDecoration(context),
+            child: Row(
+              children: [
+                _BodyStatCell(
+                  icon: AppIcons.calendar,
+                  text: ageYears == null ? '— tuổi' : '$ageYears tuổi',
+                  titleInk: titleInk,
+                  mutedInk: mutedInk,
+                ),
+                Container(width: 1, height: 22, color: pillBorder),
+                _BodyStatCell(
+                  icon: AppIcons.ruler,
+                  text: profile?.heightCm == null
+                      ? '— cm'
+                      : '${numFmt.format(profile!.heightCm!)} cm',
+                  titleInk: titleInk,
+                  mutedInk: mutedInk,
+                ),
+                Container(width: 1, height: 22, color: pillBorder),
+                _BodyStatCell(
+                  icon: AppIcons.weight,
+                  text: latestMetric == null
+                      ? '— kg'
+                      : '${numFmt.format(latestMetric.weightKg)} kg',
+                  titleInk: titleInk,
+                  mutedInk: mutedInk,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 4. Two Action Pills: Chỉ số sức khỏe | Hồ sơ thể chất
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: FilledButton.tonal(
+                    key: const ValueKey('open-weight-stats'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: pillBg,
+                      foregroundColor: accent,
+                      side: BorderSide(color: pillBorder),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () => openPage(const ProfileWeightStatsScreen()),
+                    child: const Text(
+                      'Chỉ số sức khỏe',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: FilledButton.tonal(
+                    key: const ValueKey('edit-profile'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: pillBg,
+                      foregroundColor: accent,
+                      side: BorderSide(color: pillBorder),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: !canEdit
+                        ? null
+                        : () => _editProfile(context, ref, profile),
+                    child: const Text(
+                      'Hồ sơ thể chất',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+
+          // 5. Hành trình của bạn > (Real weight & goal progress, neutral card)
+          _SectionTitleLink(
+            title: 'Hành trình của bạn',
+            onTap: () => openPage(const ProfileWeightStatsScreen()),
+          ),
+          const SizedBox(height: 10),
+          _ProfileJourneyCard(
+            goal: profile?.healthGoal,
+            startWeight: initialMetric?.weightKg,
+            currentWeight: latestMetric?.weightKg,
+            targetWeight: profile?.targetWeightKg,
+            onTap: () => openPage(const ProfileWeightStatsScreen()),
+          ),
+          const SizedBox(height: 22),
+
+          // 6. Mục tiêu dinh dưỡng & đa lượng (Real NutritionTarget ring)
+          Text(
+            'Mục tiêu dinh dưỡng & đa lượng',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+              color: titleInk,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _ProfileTargetRingCard(
+            target: targetAsync.value,
+            onCustomize: () =>
+                openNutritionTargetForm(context, ref, targetAsync.value),
+          ),
+          const SizedBox(height: 22),
+
+          // 7. 4 Circular Stat Shortcuts: Dinh dưỡng | Tập luyện | Số bước | Cân nặng
+          Row(
+            children: [
+              _ProfileStatShortcut(
+                label: 'Dinh dưỡng',
+                gradient: const [Color(0xFFFFF7CC), Color(0xFFFDE08D)],
+                shadowColor: const Color(0xFF4A2E05),
+                illustration: const _SaladBowlIcon(),
+                onTap: () => openPage(const ProfileNutritionReportScreen()),
+              ),
+              _ProfileStatShortcut(
+                label: 'Tập luyện',
+                gradient: const [Color(0xFFFFE4EC), Color(0xFFF9C5D5)],
+                shadowColor: const Color(0xFF3A1230),
+                illustration: const _DiagonalDumbbellIcon(),
+                onTap: () => openPage(const ProfileActivityStatsScreen()),
+              ),
+              _ProfileStatShortcut(
+                label: 'Số bước',
+                gradient: const [Color(0xFFDCFFE8), Color(0xFFA7F3C9)],
+                shadowColor: const Color(0xFF14103B),
+                illustration: const _RunningShoeIcon(),
+                onTap: () => openPage(const ProfileStepsStatsScreen()),
+              ),
+              _ProfileStatShortcut(
+                label: 'Cân nặng',
+                gradient: const [Color(0xFFE0F4FF), Color(0xFFB5E2FA)],
+                shadowColor: const Color(0xFF112240),
+                illustration: const _BathroomScaleIcon(),
+                onTap: () => openPage(const ProfileWeightStatsScreen()),
+              ),
+            ],
+          ),
+
+          // 8. Tiện ích & Hỗ trợ (Cleaned up — only genuinely useful items)
+          _ProfileSectionGroup(
+            title: 'Tiện ích & Hỗ trợ',
+            icon: AppIcons.activity,
+            children: [
+              _ModernMenuTile(
+                key: const ValueKey('open-wellness'),
+                leading: const FeatureIconBadge(AppFeatureVisual.wellness),
+                title: 'Thói quen & kế hoạch',
+                subtitle: 'Nhắc bữa · Thực đơn · Giấc ngủ · Dưỡng chất',
+                onTap: () => context.push(AppRoutes.wellness),
+              ),
+              _ModernMenuTile(
+                key: const ValueKey('open-food-library'),
+                leading: const FeatureIconBadge(AppFeatureVisual.nutrition),
+                title: 'Thư viện món của tôi',
+                subtitle: 'Món cá nhân và khẩu phần đã tạo',
+                onTap: () => context.push(AppRoutes.foodLibrary),
+              ),
+              _ModernMenuTile(
+                key: const ValueKey('open-journal-export'),
+                leading: const FeatureIconBadge(AppFeatureVisual.report),
+                title: 'Xuất nhật ký CSV',
+                subtitle: 'Chọn khoảng ngày và lưu tệp riêng tư',
+                onTap: () => showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => const AccountBoundDialog(
+                    child: JournalExportDialog(),
+                  ),
+                ),
+              ),
+              _ModernMenuTile(
+                key: const ValueKey('open-support'),
+                leading: const FeatureIconBadge(AppFeatureVisual.support),
+                title: 'Trung tâm hỗ trợ',
+                subtitle: 'Báo lỗi & gửi góp ý cho HealthMate',
+                onTap: () => context.push(AppRoutes.support),
+              ),
+            ],
+          ),
+
+          // 9. Giao diện & Tài khoản
+          _ProfileSectionGroup(
+            title: 'Cài đặt & Tài khoản',
+            icon: AppIcons.userRoundCog,
+            children: [
+              Container(
+                decoration: _modernCardDecoration(context),
+                padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(AppIcons.sun, size: 18, color: titleInk),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Giao diện',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: titleInk,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                  Divider(height: 1, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-journal-export'),
-                    leading: const FeatureIconBadge(AppFeatureVisual.report),
-                    title: 'Xuất nhật ký CSV',
-                    subtitle: 'Chọn khoảng ngày và nơi lưu tệp riêng tư',
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => const AccountBoundDialog(
-                        child: JournalExportDialog(),
-                      ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final option in const [
+                          (
+                            mode: ThemeMode.system,
+                            label: 'Thiết bị',
+                            icon: AppIcons.smartphone,
+                          ),
+                          (
+                            mode: ThemeMode.light,
+                            label: 'Sáng',
+                            icon: AppIcons.sun,
+                          ),
+                          (
+                            mode: ThemeMode.dark,
+                            label: 'Tối',
+                            icon: AppIcons.moon,
+                          ),
+                        ])
+                          ChoiceChip(
+                            showCheckmark: false,
+                            avatar: Icon(
+                              option.icon,
+                              size: 16,
+                              color: selectedMode == option.mode
+                                  ? (isDark ? Colors.black : Colors.white)
+                                  : mutedInk,
+                            ),
+                            label: Text(option.label),
+                            selected: selectedMode == option.mode,
+                            backgroundColor: isDark
+                                ? const Color(0xFF252A3B)
+                                : const Color(0xFFF3F5FA),
+                            selectedColor: titleInk,
+                            side: BorderSide.none,
+                            shape: const StadiumBorder(),
+                            labelStyle: TextStyle(
+                              color: selectedMode == option.mode
+                                  ? (isDark ? Colors.black : Colors.white)
+                                  : titleInk,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                            onSelected: (_) async {
+                              try {
+                                await ref
+                                    .read(themeModeProvider.notifier)
+                                    .setMode(option.mode);
+                              } catch (_) {
+                                if (context.mounted) {
+                                  _showSaved(
+                                    context,
+                                    'Chưa thể lưu lựa chọn giao diện.',
+                                  );
+                                }
+                              }
+                            },
+                          ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
-
-          const _SectionHeader('Hỗ trợ & thông tin'),
-          Container(
-            decoration: _modernCardDecoration(context),
-            clipBehavior: Clip.antiAlias,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                children: [
-                  _ModernMenuTile(
-                    key: const ValueKey('open-support'),
-                    leading: const FeatureIconBadge(AppFeatureVisual.support),
-                    title: 'Báo lỗi & Góp ý',
-                    subtitle: 'Gửi yêu cầu và xem phản hồi từ HealthMate',
-                    onTap: () => context.push(AppRoutes.support),
-                  ),
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-about'),
-                    icon: AppIcons.info,
-                    title: 'Giới thiệu',
-                    onTap: () => context.go(AppRoutes.about),
-                  ),
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-privacy'),
-                    icon: AppIcons.shieldCheck,
-                    title: 'Quyền riêng tư',
-                    onTap: () => context.go(AppRoutes.privacy),
-                  ),
-                  Divider(height: 1, indent: 68, color: dividerCol),
-                  _ModernMenuTile(
-                    key: const ValueKey('open-disclaimer'),
-                    icon: AppIcons.shieldCheck,
-                    title: 'Lưu ý sức khỏe',
-                    onTap: () => context.go(AppRoutes.disclaimer),
-                  ),
-                ],
+              _AccountCard(
+                key: _accountAnchor,
+                email: user?.email,
+                emailVerified: user?.emailVerified == true,
+                providerIds: user?.providerIds ?? const [],
+                canChangePassword: user?.hasPassword == true,
+                authAction: authAction,
+                accountAction: accountAction,
+                onSignOut: () =>
+                    ref.read(authControllerProvider.notifier).signOut(),
+                onChangePassword: () => _changePassword(context, ref),
+                onDeleteAccount: () => _deleteAccount(context, ref),
               ),
-            ),
-          ),
-
-          const _SectionHeader('Tài khoản & bảo mật'),
-          _AccountCard(
-            key: _accountAnchor,
-            email: user?.email,
-            emailVerified: user?.emailVerified == true,
-            providerIds: user?.providerIds ?? const [],
-            canChangePassword: user?.hasPassword == true,
-            authAction: authAction,
-            accountAction: accountAction,
-            onSignOut: () =>
-                ref.read(authControllerProvider.notifier).signOut(),
-            onChangePassword: () => _changePassword(context, ref),
-            onDeleteAccount: () => _deleteAccount(context, ref),
+            ],
           ),
         ],
       ),
@@ -770,83 +910,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ref.read(authSessionProvider).value?.uid == uid) {
       _showSaved(context, 'Đã cập nhật tên và ảnh hồ sơ.');
     }
-  }
-
-  Future<void> _editMetric(
-    BuildContext context,
-    WidgetRef ref, {
-    BodyMetric? metric,
-  }) async {
-    final uid = ref.read(authSessionProvider).value?.uid;
-    if (uid == null) return;
-    final saved = await showDialog<BodyMetricDraft>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AccountBoundDialog(
-        child: BodyMetricFormDialog(
-          metric: metric,
-          onSave: (draft) async {
-            if (ref.read(authSessionProvider).value?.uid != uid) return false;
-            final controller = ref.read(profileControllerProvider.notifier);
-            return metric == null
-                ? controller.addBodyMetric(draft)
-                : controller.updateBodyMetric(
-                    metricId: metric.id,
-                    draft: draft,
-                  );
-          },
-        ),
-      ),
-    );
-    if (saved != null &&
-        context.mounted &&
-        ref.read(authSessionProvider).value?.uid == uid) {
-      setState(() {
-        _page = 0;
-        _cursors.removeRange(1, _cursors.length);
-      });
-      ref.invalidate(weeklyLogsProvider);
-      _showSaved(
-        context,
-        metric == null ? 'Đã thêm lần đo.' : 'Đã cập nhật lần đo.',
-      );
-    }
-  }
-
-  Future<void> _deleteMetric(
-    BuildContext context,
-    WidgetRef ref,
-    BodyMetric metric,
-  ) async {
-    final uid = ref.read(authSessionProvider).value?.uid;
-    if (uid == null || ref.read(profileControllerProvider).isLoading) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AccountBoundDialog(
-        child: DeleteBodyMetricDialog(
-          metric: metric,
-          onDelete: () async {
-            if (ref.read(authSessionProvider).value?.uid != uid) return false;
-            return ref
-                .read(profileControllerProvider.notifier)
-                .deleteBodyMetric(metric.id);
-          },
-        ),
-      ),
-    );
-    if (confirmed != true ||
-        !context.mounted ||
-        ref.read(authSessionProvider).value?.uid != uid) {
-      return;
-    }
-    ref.invalidate(weeklyLogsProvider);
-    _showSaved(context, 'Đã xóa lần đo.');
-  }
-
-  void _retryProfile(WidgetRef ref) {
-    ref.invalidate(profileBootstrapProvider);
-    ref.invalidate(userProfileProvider);
   }
 
   void _showSaved(BuildContext context, String message) {
@@ -1045,478 +1108,6 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
-    super.key,
-    required this.state,
-    required this.profile,
-    required this.onEdit,
-    required this.onRetry,
-  });
-
-  final AsyncValue<UserProfile?> state;
-  final UserProfile? profile;
-  final VoidCallback? onEdit;
-  final VoidCallback onRetry;
-
-  Widget _statRow(
-    BuildContext context, {
-    required IconData icon,
-    required String text,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF222634) : const Color(0xFFF3F4F8),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(
-              icon,
-              size: 16,
-              color: isDark ? const Color(0xFFD1D5DB) : const Color(0xFF4B5563),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: isDark
-                    ? const Color(0xFFE5E7EB)
-                    : const Color(0xFF1F2937),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final titleInk = isDark ? const Color(0xFFF5F6FA) : const Color(0xFF111318);
-    return Container(
-      decoration: _modernCardDecoration(context),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Hồ sơ',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: titleInk,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: onEdit,
-                tooltip: 'Chỉnh sửa hồ sơ',
-                icon: Icon(AppIcons.squarePen, size: 19, color: titleInk),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          state.when(
-            skipLoadingOnRefresh: false,
-            loading: () => const _LoadingLine(),
-            error: (error, _) =>
-                _LoadError(message: _messageFor(error), onRetry: onRetry),
-            data: (_) => profile == null
-                ? _LoadError(
-                    message: 'Chưa thể tạo hồ sơ cho tài khoản này.',
-                    onRetry: onRetry,
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _statRow(
-                        context,
-                        icon: AppIcons.userRound,
-                        text: profile!.displayName.isEmpty
-                            ? 'Chưa đặt tên hiển thị'
-                            : profile!.displayName,
-                      ),
-                      _statRow(
-                        context,
-                        icon: AppIcons.ruler,
-                        text: profile!.heightCm == null
-                            ? 'Chưa nhập chiều cao'
-                            : 'Chiều cao: ${profile!.heightCm} cm',
-                      ),
-                      _statRow(
-                        context,
-                        icon: AppIcons.cake,
-                        text: profile!.birthDate == null
-                            ? 'Chưa nhập ngày sinh'
-                            : 'Ngày sinh: ${DateFormat('dd/MM/yyyy').format(profile!.birthDate!)}',
-                      ),
-                      _statRow(
-                        context,
-                        icon: AppIcons.goals,
-                        text: profile!.healthGoal == null
-                            ? 'Chưa chọn mục tiêu sức khỏe'
-                            : 'Mục tiêu: ${profile!.healthGoal!.label}',
-                      ),
-                      if (profile!.targetWeightKg != null)
-                        _statRow(
-                          context,
-                          icon: AppIcons.weight,
-                          text:
-                              'Cân nặng mục tiêu: ${profile!.targetWeightKg} kg',
-                        ),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BmiCard extends StatelessWidget {
-  const _BmiCard({required this.profile, required this.latestMetric});
-
-  final UserProfile profile;
-  final BodyMetric latestMetric;
-
-  @override
-  Widget build(BuildContext context) {
-    final locale = MaterialLocalizations.of(context);
-    final measuredAt = latestMetric.measuredAt.toLocal();
-    final bmi = ProfileValidation.bmi(
-      heightCm: profile.heightCm,
-      weightKg: latestMetric.weightKg,
-    );
-    if (bmi == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final bg = isDark ? const Color(0xFF132622) : const Color(0xFFECFDF5);
-    final border = isDark ? const Color(0xFF1F423A) : const Color(0xFFA7F3D0);
-    final fg = isDark ? const Color(0xFFD1FAE5) : const Color(0xFF065F46);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: border),
-      ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(AppIcons.heartPulse, size: 20, color: fg),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'BMI tham khảo: ${bmi.toStringAsFixed(1)}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Lần cân mới nhất: ${latestMetric.weightKg} kg · ${DateFormat('dd/MM/yyyy').format(measuredAt)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(measuredAt), alwaysUse24HourFormat: true)}',
-            style: theme.textTheme.bodySmall?.copyWith(color: fg),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Chiều cao dùng tính: ${profile.heightCm} cm',
-            style: theme.textTheme.bodySmall?.copyWith(color: fg),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Tính từ chiều cao và lần đo cân nặng mới nhất. Chỉ số này chỉ để tham khảo, không phải chẩn đoán y khoa.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: fg.withValues(alpha: 0.85),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricsCard extends StatelessWidget {
-  const _MetricsCard({
-    super.key,
-    required this.state,
-    required this.metrics,
-    required this.onAdd,
-    required this.onEdit,
-    required this.onDelete,
-    required this.onRetry,
-    required this.pageNumber,
-    required this.onNewer,
-    required this.onOlder,
-    required this.busy,
-  });
-
-  final AsyncValue<List<BodyMetric>> state;
-  final List<BodyMetric> metrics;
-  final VoidCallback? onAdd;
-  final ValueChanged<BodyMetric> onEdit;
-  final ValueChanged<BodyMetric> onDelete;
-  final VoidCallback onRetry;
-  final int pageNumber;
-  final VoidCallback? onNewer, onOlder;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final titleInk = isDark ? const Color(0xFFF5F6FA) : const Color(0xFF111318);
-    final mutedInk = isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7280);
-    final dividerCol = isDark
-        ? const Color(0xFF222634)
-        : const Color(0xFFF0F2F6);
-    final locale = MaterialLocalizations.of(context);
-
-    return Container(
-      decoration: _modernCardDecoration(context),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final title = Text(
-                'Lịch sử cân nặng',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: titleInk,
-                ),
-              );
-              final add = FilledButton.icon(
-                key: const ValueKey('add-metric'),
-                onPressed: onAdd,
-                style: FilledButton.styleFrom(
-                  backgroundColor: titleInk,
-                  foregroundColor: isDark ? Colors.black : Colors.white,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                ),
-                icon: const Icon(AppIcons.plusBold, size: 16),
-                label: const Text(
-                  'Thêm',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              );
-              if (constraints.maxWidth < 360 ||
-                  MediaQuery.textScalerOf(context).scale(1) > 1.3) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    title,
-                    const SizedBox(height: AppSpacing.sm),
-                    Align(alignment: Alignment.centerLeft, child: add),
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: title),
-                  add,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Trang $pageNumber · tối đa 25 lần cân. Biểu đồ: 12 lần gần nhất trên trang, đơn vị kg.',
-            style: theme.textTheme.bodySmall?.copyWith(color: mutedInk),
-          ),
-          const SizedBox(height: 12),
-          state.when(
-            skipLoadingOnRefresh: false,
-            loading: () => const _LoadingLine(),
-            error: (error, _) =>
-                _LoadError(message: _messageFor(error), onRetry: onRetry),
-            data: (_) => metrics.isEmpty
-                ? Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E2230)
-                          : const Color(0xFFF7F8FC),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      pageNumber == 1
-                          ? 'Chưa có lần đo nào. Thêm cân nặng để bắt đầu theo dõi lịch sử.'
-                          : 'Trang này không còn lần đo nào. Chọn Mới hơn để quay lại lịch sử gần đây.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: mutedInk,
-                      ),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      WeightChart(metrics: metrics),
-                      const SizedBox(height: AppSpacing.md),
-                      for (final metric in metrics)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 2,
-                                children: [
-                                  Text(
-                                    '${metric.weightKg} kg',
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: titleInk,
-                                        ),
-                                  ),
-                                  Text(
-                                    '${DateFormat('dd/MM/yyyy').format(metric.measuredAt.toLocal())} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(metric.measuredAt.toLocal()), alwaysUse24HourFormat: true)}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: mutedInk,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (metric.note.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  metric.note,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: mutedInk,
-                                  ),
-                                ),
-                              ],
-                              Wrap(
-                                spacing: AppSpacing.sm,
-                                children: [
-                                  TextButton.icon(
-                                    key: ValueKey('edit-metric-${metric.id}'),
-                                    onPressed: busy
-                                        ? null
-                                        : () => onEdit(metric),
-                                    icon: const Icon(
-                                      AppIcons.squarePen,
-                                      size: 16,
-                                    ),
-                                    label: const Text('Sửa lần đo'),
-                                  ),
-                                  TextButton.icon(
-                                    key: ValueKey('delete-metric-${metric.id}'),
-                                    onPressed: busy
-                                        ? null
-                                        : () => onDelete(metric),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: theme.colorScheme.error,
-                                    ),
-                                    icon: const Icon(AppIcons.trash2, size: 16),
-                                    label: const Text('Xóa lần đo'),
-                                  ),
-                                ],
-                              ),
-                              Divider(height: 1, color: dividerCol),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                key: const ValueKey('weight-history-newer'),
-                onPressed: state.isLoading ? null : onNewer,
-                icon: const Icon(AppIcons.chevronLeft, size: 16),
-                label: const Text('Mới hơn'),
-              ),
-              TextButton.icon(
-                key: const ValueKey('weight-history-older'),
-                onPressed: state.isLoading ? null : onOlder,
-                icon: const Icon(AppIcons.chevronRight, size: 16),
-                label: const Text('Cũ hơn'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LoadingLine extends StatelessWidget {
-  const _LoadingLine();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Row(
-      children: [
-        SizedBox.square(
-          dimension: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        SizedBox(width: AppSpacing.sm),
-        Expanded(child: Text('Đang tải dữ liệu…')),
-      ],
-    );
-  }
-}
-
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          message,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        TextButton.icon(
-          onPressed: onRetry,
-          icon: const Icon(AppIcons.refreshCw, size: 16),
-          label: const Text('Thử lại'),
-        ),
-      ],
-    );
-  }
-}
-
 class _InlineError extends StatelessWidget {
   const _InlineError({required this.message, required this.onDismiss});
 
@@ -1547,7 +1138,840 @@ class _InlineError extends StatelessWidget {
   }
 }
 
-String _messageFor(Object error) => switch (error) {
-  ProfileFailure failure => failure.message,
-  _ => 'Chưa thể tải dữ liệu. Vui lòng thử lại.',
-};
+
+// ============================================================================
+// REDESIGNED PROFILE CARDS (Neutral background, real backend data)
+// ============================================================================
+
+class _BodyStatCell extends StatelessWidget {
+  const _BodyStatCell({
+    required this.icon,
+    required this.text,
+    required this.titleInk,
+    required this.mutedInk,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color titleInk, mutedInk;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: mutedInk),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: titleInk,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitleLink extends StatelessWidget {
+  const _SectionTitleLink({required this.title, required this.onTap});
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+            Icon(
+              AppIcons.chevronRight,
+              size: 18,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileJourneyCard extends StatelessWidget {
+  const _ProfileJourneyCard({
+    required this.goal,
+    required this.startWeight,
+    required this.currentWeight,
+    required this.targetWeight,
+    required this.onTap,
+  });
+
+  final HealthGoal? goal;
+  final double? startWeight, currentWeight, targetWeight;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = JournalMacroColors.energy(theme.brightness);
+    final numFmt = NumberFormat('0.#', 'vi');
+
+    double progress = 0.0;
+    if (startWeight != null && currentWeight != null && targetWeight != null) {
+      final totalSpan = (targetWeight! - startWeight!).abs();
+      if (totalSpan > 0.01) {
+        final moved = (currentWeight! - startWeight!).abs();
+        progress = (moved / totalSpan).clamp(0.0, 1.0);
+      } else {
+        progress = 1.0;
+      }
+    }
+
+    final headline = switch (goal) {
+      HealthGoal.loseWeight => 'Tiếp tục hướng tới mục tiêu giảm cân!',
+      HealthGoal.gainWeightOrMuscle => 'Đang tiến gần mục tiêu tăng cân!',
+      HealthGoal.gainMuscle => 'Tiếp tục xây dựng cơ bắp đều đặn!',
+      HealthGoal.maintainWeight => 'Bạn đang duy trì cân nặng rất tốt!',
+      HealthGoal.healthierHabits => 'Duy trì thói quen sống khỏe mỗi ngày!',
+      null => 'Cập nhật mục tiêu sức khỏe của bạn',
+    };
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+          decoration: _modernCardDecoration(context),
+          child: Column(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(AppIcons.sparklesFill, size: 25, color: accent),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                headline,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Cập nhật lại cân nặng để xem tiến trình',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: progress > 0 ? progress : 0.04,
+                  minHeight: 8,
+                  color: accent,
+                  backgroundColor: isDark
+                      ? const Color(0xFF252A3B)
+                      : const Color(0xFFEAECEF),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      currentWeight == null
+                          ? 'Chưa ghi'
+                          : '${numFmt.format(currentWeight)} kg',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      targetWeight == null
+                          ? 'Mục tiêu —'
+                          : '${numFmt.format(targetWeight)} kg',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileTargetRingCard extends StatelessWidget {
+  const _ProfileTargetRingCard({
+    required this.target,
+    required this.onCustomize,
+  });
+
+  final NutritionTarget? target;
+  final VoidCallback onCustomize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final b = theme.brightness;
+    final kcal = target?.kcalTarget;
+    final pG = target?.proteinGTarget ?? (kcal != null ? kcal * 0.2 / 4 : 0.0);
+    final cG = target?.carbsGTarget ?? (kcal != null ? kcal * 0.5 / 4 : 0.0);
+    final fG = target?.fatGTarget ?? (kcal != null ? kcal * 0.3 / 9 : 0.0);
+    final totalMacroKcal = pG * 4 + cG * 4 + fG * 9;
+    final pPct = totalMacroKcal > 0 ? (pG * 4 / totalMacroKcal * 100).round() : 0;
+    final cPct = totalMacroKcal > 0 ? (cG * 4 / totalMacroKcal * 100).round() : 0;
+    final fPct = totalMacroKcal > 0 ? math.max(0, 100 - pPct - cPct) : 0;
+    final numFmt = NumberFormat('#,##0', 'vi');
+
+    Widget macroLine(
+      IconData icon,
+      Color color,
+      String label,
+      int pct,
+      double grams,
+    ) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Text(
+            kcal == null ? '—' : '$pct% (${grams.round()} g)',
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: _modernCardDecoration(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 100,
+                height: 100,
+                child: CustomPaint(
+                  painter: _ProfileMacroRingPainter(
+                    proteinShare: totalMacroKcal > 0 ? pG * 4 / totalMacroKcal : 0,
+                    carbsShare: totalMacroKcal > 0 ? cG * 4 / totalMacroKcal : 0,
+                    fatShare: totalMacroKcal > 0 ? fG * 9 / totalMacroKcal : 0,
+                    proteinColor: JournalMacroColors.protein(b),
+                    carbsColor: JournalMacroColors.carbs(b),
+                    fatColor: JournalMacroColors.fat(b),
+                    trackColor: isDark
+                        ? const Color(0xFF252A3B)
+                        : const Color(0xFFEAECEF),
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          AppIcons.flameFill,
+                          size: 16,
+                          color: JournalMacroColors.energy(b),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          kcal == null ? '—' : numFmt.format(kcal.round()),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  children: [
+                    macroLine(
+                      AppIcons.zapFill,
+                      JournalMacroColors.protein(b),
+                      'Chất đạm',
+                      pPct,
+                      pG,
+                    ),
+                    macroLine(
+                      AppIcons.wheatFill,
+                      JournalMacroColors.carbs(b),
+                      'Đường bột',
+                      cPct,
+                      cG,
+                    ),
+                    macroLine(
+                      AppIcons.dropFill,
+                      JournalMacroColors.fat(b),
+                      'Chất béo',
+                      fPct,
+                      fG,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 44,
+            child: FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                backgroundColor: isDark
+                    ? const Color(0xFF252A3B)
+                    : const Color(0xFFF0F2F7),
+                foregroundColor: theme.colorScheme.onSurface,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: onCustomize,
+              child: const Text(
+                'Tuỳ chỉnh mục tiêu',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileMacroRingPainter extends CustomPainter {
+  const _ProfileMacroRingPainter({
+    required this.proteinShare,
+    required this.carbsShare,
+    required this.fatShare,
+    required this.proteinColor,
+    required this.carbsColor,
+    required this.fatColor,
+    required this.trackColor,
+  });
+
+  final double proteinShare, carbsShare, fatShare;
+  final Color proteinColor, carbsColor, fatColor, trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 8.0;
+    final rect = Rect.fromCircle(
+      center: size.center(Offset.zero),
+      radius: size.shortestSide / 2 - stroke / 2,
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = trackColor);
+    var start = -math.pi / 2;
+    for (final seg in [
+      (proteinShare, proteinColor),
+      (carbsShare, carbsColor),
+      (fatShare, fatColor),
+    ]) {
+      if (seg.$1 <= 0) continue;
+      final sweep = math.pi * 2 * seg.$1;
+      canvas.drawArc(rect, start, sweep, false, paint..color = seg.$2);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ProfileMacroRingPainter old) =>
+      proteinShare != old.proteinShare ||
+      carbsShare != old.carbsShare ||
+      fatShare != old.fatShare;
+}
+
+class _ProfileStatShortcut extends StatelessWidget {
+  const _ProfileStatShortcut({
+    required this.label,
+    required this.gradient,
+    required this.shadowColor,
+    required this.illustration,
+    required this.onTap,
+  });
+
+  final String label;
+  final List<Color> gradient;
+  final Color shadowColor;
+  final Widget illustration;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Column(
+            children: [
+              Container(
+                width: 62,
+                height: 62,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: gradient,
+                  ),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Crisp dark ground shadow directly beneath the object
+                    Positioned(
+                      bottom: 9,
+                      child: CustomPaint(
+                        size: const Size(34, 7.5),
+                        painter: _IconGroundShadowPainter(
+                          color: shadowColor,
+                        ),
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: const Offset(0, -3),
+                      child: SizedBox(width: 35, height: 35, child: illustration),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IconGroundShadowPainter extends CustomPainter {
+  const _IconGroundShadowPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    // Subtle soft ambient penumbra
+    canvas.drawOval(
+      rect.inflate(1.2),
+      Paint()
+        ..color = color.withValues(alpha: 0.22)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.0),
+    );
+    // Crisp dark contact oval directly beneath the object
+    canvas.drawOval(
+      rect,
+      Paint()..color = color.withValues(alpha: 0.78),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _IconGroundShadowPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// 1. Salad bowl flat-vector icon (Dinh dưỡng)
+class _SaladBowlIcon extends StatelessWidget {
+  const _SaladBowlIcon();
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _SaladBowlPainter());
+}
+
+class _SaladBowlPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Leafy greens mound
+    canvas.drawCircle(
+      Offset(w * 0.34, h * 0.42),
+      w * 0.20,
+      Paint()..color = const Color(0xFF4CAF50),
+    );
+    canvas.drawCircle(
+      Offset(w * 0.54, h * 0.36),
+      w * 0.22,
+      Paint()..color = const Color(0xFF66BB6A),
+    );
+    canvas.drawCircle(
+      Offset(w * 0.70, h * 0.44),
+      w * 0.17,
+      Paint()..color = const Color(0xFF43A047),
+    );
+
+    // Tomato & carrot accents
+    canvas.drawCircle(
+      Offset(w * 0.42, h * 0.42),
+      w * 0.11,
+      Paint()..color = const Color(0xFFEF5350),
+    );
+    canvas.drawCircle(
+      Offset(w * 0.62, h * 0.44),
+      w * 0.09,
+      Paint()..color = const Color(0xFFFFB74D),
+    );
+    canvas.drawCircle(
+      Offset(w * 0.50, h * 0.32),
+      w * 0.07,
+      Paint()..color = const Color(0xFFFFCA28),
+    );
+
+    // Bowl rim
+    final rim = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.10, h * 0.49, w * 0.80, h * 0.10),
+      Radius.circular(w * 0.05),
+    );
+    canvas.drawRRect(rim, Paint()..color = const Color(0xFFFB8C00));
+
+    // Bowl body (rounded bottom arc)
+    final bowlPath = Path()
+      ..moveTo(w * 0.13, h * 0.56)
+      ..lineTo(w * 0.87, h * 0.56)
+      ..quadraticBezierTo(w * 0.84, h * 0.88, w * 0.50, h * 0.88)
+      ..quadraticBezierTo(w * 0.16, h * 0.88, w * 0.13, h * 0.56)
+      ..close();
+    canvas.drawPath(bowlPath, Paint()..color = const Color(0xFFFFA726));
+
+    // Subtle right shading on bowl
+    final shadePath = Path()
+      ..moveTo(w * 0.50, h * 0.56)
+      ..lineTo(w * 0.87, h * 0.56)
+      ..quadraticBezierTo(w * 0.84, h * 0.88, w * 0.50, h * 0.88)
+      ..close();
+    canvas.drawPath(
+      shadePath,
+      Paint()..color = const Color(0xFFF57C00).withValues(alpha: 0.45),
+    );
+
+    // Base foot
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.34, h * 0.86, w * 0.32, h * 0.07),
+        Radius.circular(w * 0.03),
+      ),
+      Paint()..color = const Color(0xFFE65100),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 2. Diagonal indigo dumbbell flat-vector icon (Tập luyện — matching Image 2)
+class _DiagonalDumbbellIcon extends StatelessWidget {
+  const _DiagonalDumbbellIcon();
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _DiagonalDumbbellPainter());
+}
+
+class _DiagonalDumbbellPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.save();
+    canvas.translate(w / 2, h / 2);
+    canvas.rotate(-math.pi / 4);
+
+    // Bar shaft (light top, warm gray bottom)
+    canvas.drawRect(
+      Rect.fromCenter(center: Offset(0, -h * 0.03), width: w * 0.94, height: h * 0.07),
+      Paint()..color = const Color(0xFFF3EFEF),
+    );
+    canvas.drawRect(
+      Rect.fromCenter(center: Offset(0, h * 0.03), width: w * 0.94, height: h * 0.07),
+      Paint()..color = const Color(0xFFDED3CE),
+    );
+
+    void drawPlates(double cx, bool isRight) {
+      final innerX = isRight ? cx - w * 0.05 : cx + w * 0.05;
+      final outerX = isRight ? cx + w * 0.06 : cx - w * 0.06;
+      // Tall inner plate
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(innerX, -h * 0.14),
+          width: w * 0.11,
+          height: h * 0.28,
+        ),
+        Paint()..color = const Color(0xFF424283),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(innerX, h * 0.14),
+          width: w * 0.11,
+          height: h * 0.28,
+        ),
+        Paint()..color = const Color(0xFF33336B),
+      );
+      // Shorter outer plate
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(outerX, -h * 0.10),
+          width: w * 0.10,
+          height: h * 0.20,
+        ),
+        Paint()..color = const Color(0xFF353570),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(outerX, h * 0.10),
+          width: w * 0.10,
+          height: h * 0.20,
+        ),
+        Paint()..color = const Color(0xFF242450),
+      );
+    }
+
+    drawPlates(-w * 0.26, false);
+    drawPlates(w * 0.26, true);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 3. Blue running shoe flat-vector icon (Số bước — matching Image 3)
+class _RunningShoeIcon extends StatelessWidget {
+  const _RunningShoeIcon();
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _RunningShoePainter());
+}
+
+class _RunningShoePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Sock collar (light blue)
+    final collar = Path()
+      ..moveTo(w * 0.40, h * 0.28)
+      ..lineTo(w * 0.47, h * 0.12)
+      ..lineTo(w * 0.70, h * 0.12)
+      ..lineTo(w * 0.61, h * 0.36)
+      ..close();
+    canvas.drawPath(collar, Paint()..color = const Color(0xFF93C5FD));
+
+    // Main bright blue upper
+    final upper = Path()
+      ..moveTo(w * 0.18, h * 0.52)
+      ..lineTo(w * 0.39, h * 0.22)
+      ..lineTo(w * 0.60, h * 0.34)
+      ..lineTo(w * 0.68, h * 0.62)
+      ..lineTo(w * 0.84, h * 0.78)
+      ..lineTo(w * 0.58, h * 0.78)
+      ..close();
+    canvas.drawPath(upper, Paint()..color = const Color(0xFF0099FF));
+
+    // Toe cap (deep blue)
+    final toe = Path()
+      ..moveTo(w * 0.64, h * 0.61)
+      ..quadraticBezierTo(w * 0.80, h * 0.63, w * 0.84, h * 0.78)
+      ..lineTo(w * 0.58, h * 0.78)
+      ..close();
+    canvas.drawPath(toe, Paint()..color = const Color(0xFF0055FF));
+
+    // Midsole stripe (deep blue)
+    final mid = Path()
+      ..moveTo(w * 0.16, h * 0.55)
+      ..lineTo(w * 0.60, h * 0.78)
+      ..lineTo(w * 0.56, h * 0.83)
+      ..lineTo(w * 0.13, h * 0.60)
+      ..close();
+    canvas.drawPath(mid, Paint()..color = const Color(0xFF0055FF));
+
+    // Outer bottom sole (light blue)
+    final sole = Path()
+      ..moveTo(w * 0.12, h * 0.60)
+      ..lineTo(w * 0.58, h * 0.83)
+      ..lineTo(w * 0.86, h * 0.83)
+      ..quadraticBezierTo(w * 0.88, h * 0.89, w * 0.80, h * 0.90)
+      ..lineTo(w * 0.56, h * 0.90)
+      ..lineTo(w * 0.10, h * 0.66)
+      ..quadraticBezierTo(w * 0.08, h * 0.62, w * 0.12, h * 0.60)
+      ..close();
+    canvas.drawPath(sole, Paint()..color = const Color(0xFF93C5FD));
+
+    // 3 crisp white laces
+    final lacePaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = h * 0.055
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(w * 0.57, h * 0.39), Offset(w * 0.64, h * 0.39), lacePaint);
+    canvas.drawLine(Offset(w * 0.59, h * 0.48), Offset(w * 0.66, h * 0.48), lacePaint);
+    canvas.drawLine(Offset(w * 0.62, h * 0.57), Offset(w * 0.69, h * 0.57), lacePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 4. Warm amber bathroom scale flat-vector icon (Cân nặng — matching Image 4)
+class _BathroomScaleIcon extends StatelessWidget {
+  const _BathroomScaleIcon();
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _BathroomScalePainter());
+}
+
+class _BathroomScalePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Outer rounded amber body
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.08, h * 0.08, w * 0.84, h * 0.84),
+        Radius.circular(w * 0.14),
+      ),
+      Paint()..color = const Color(0xFFFBAA29),
+    );
+
+    // Cream inner platform
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.18, h * 0.25, w * 0.64, h * 0.58),
+        Radius.circular(w * 0.06),
+      ),
+      Paint()..color = const Color(0xFFFFE1AD),
+    );
+
+    // Top amber V-bezel framing the dial
+    final bezel = Path()
+      ..moveTo(w * 0.22, h * 0.24)
+      ..lineTo(w * 0.78, h * 0.24)
+      ..lineTo(w * 0.67, h * 0.45)
+      ..lineTo(w * 0.33, h * 0.45)
+      ..close();
+    canvas.drawPath(bezel, Paint()..color = const Color(0xFFFBAA29));
+
+    // Arched white dial window
+    final dial = Path()
+      ..moveTo(w * 0.31, h * 0.26)
+      ..quadraticBezierTo(w * 0.50, h * 0.14, w * 0.69, h * 0.26)
+      ..lineTo(w * 0.62, h * 0.38)
+      ..lineTo(w * 0.38, h * 0.38)
+      ..close();
+    canvas.drawPath(dial, Paint()..color = const Color(0xFFECEEEF));
+
+    // Dial needle (dark gray) + red center dot
+    canvas.drawLine(
+      Offset(w * 0.50, h * 0.36),
+      Offset(w * 0.50, h * 0.24),
+      Paint()
+        ..color = const Color(0xFF6B7280)
+        ..strokeWidth = w * 0.045
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(w * 0.50, h * 0.38), width: w * 0.13, height: h * 0.11),
+      math.pi,
+      math.pi,
+      true,
+      Paint()..color = const Color(0xFFEF4444),
+    );
+
+    // Center vertical bar on platform
+    canvas.drawLine(
+      Offset(w * 0.50, h * 0.54),
+      Offset(w * 0.50, h * 0.76),
+      Paint()
+        ..color = const Color(0xFF6B7280)
+        ..strokeWidth = w * 0.045
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

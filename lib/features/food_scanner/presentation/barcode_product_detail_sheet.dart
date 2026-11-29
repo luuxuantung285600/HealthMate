@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_icons.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
 import '../../journal/presentation/journal_nutrition_overview.dart';
+import '../../journal/providers/journal_date_provider.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/models/nutrition_validation.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
@@ -26,7 +27,7 @@ MealType autoMealTypeForTime(DateTime time) {
 /// Wao-style full-screen result page for barcode & photo-scanned foods.
 /// Supports both returning a [BarcodeMealSelection] and [directSave] straight
 /// into Journal & Home with auto-detected timestamp and meal slot.
-class BarcodeProductDetailSheet extends ConsumerStatefulWidget {
+class BarcodeProductDetailSheet extends StatefulWidget {
   const BarcodeProductDetailSheet({
     required this.product,
     this.photoBytes,
@@ -41,12 +42,11 @@ class BarcodeProductDetailSheet extends ConsumerStatefulWidget {
   final DateTime? initialTime;
 
   @override
-  ConsumerState<BarcodeProductDetailSheet> createState() =>
+  State<BarcodeProductDetailSheet> createState() =>
       _BarcodeProductDetailSheetState();
 }
 
-class _BarcodeProductDetailSheetState
-    extends ConsumerState<BarcodeProductDetailSheet> {
+class _BarcodeProductDetailSheetState extends State<BarcodeProductDetailSheet> {
   late final TextEditingController _countController;
   late DateTime _selectedTime;
   late BarcodeNutritionBasis _basis;
@@ -55,12 +55,24 @@ class _BarcodeProductDetailSheetState
   String? _quantityError;
   bool _showMoreNutrients = false;
   bool _saving = false;
+  String? _pendingOpKey;
+  String? _pendingOpId;
 
-  String get _unit => _basis == BarcodeNutritionBasis.per100ml ? 'ml' : 'g';
+  bool get _needsBasisConfirmation =>
+      _basis == BarcodeNutritionBasis.unconfirmed;
 
-  double? get _productServing => _basis == BarcodeNutritionBasis.per100ml
-      ? widget.product.servingSizeMl
-      : widget.product.servingSizeG;
+  String get _unit => switch (_basis) {
+    BarcodeNutritionBasis.per100ml => 'ml',
+    BarcodeNutritionBasis.per100g => 'g',
+    BarcodeNutritionBasis.unconfirmed => 'g/ml',
+  };
+
+  double? get _productServing => switch (_basis) {
+    BarcodeNutritionBasis.per100ml => widget.product.servingSizeMl,
+    BarcodeNutritionBasis.per100g => widget.product.servingSizeG,
+    BarcodeNutritionBasis.unconfirmed =>
+      widget.product.servingSizeG ?? widget.product.servingSizeMl,
+  };
 
   double get _totalQuantity => (_servingCount * _basePortionSize);
 
@@ -68,9 +80,8 @@ class _BarcodeProductDetailSheetState
   void initState() {
     super.initState();
     _selectedTime = widget.initialTime ?? DateTime.now();
-    _basis = widget.product.basis == BarcodeNutritionBasis.unconfirmed
-        ? BarcodeNutritionBasis.per100g
-        : widget.product.basis;
+    // Do NOT silently coerce unconfirmed g/ml basis into grams; require explicit choice.
+    _basis = widget.product.basis;
     final serving = _productServing;
     _basePortionSize =
         serving != null && serving.isFinite && serving > 0 && serving <= 2000
@@ -78,6 +89,25 @@ class _BarcodeProductDetailSheetState
         : 100;
     _servingCount = 1;
     _countController = TextEditingController(text: '1');
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.initialTime == null && widget.directSave) {
+      try {
+        final container = ProviderScope.containerOf(context, listen: false);
+        final fallbackDay = container.read(journalDateProvider);
+        final now = DateTime.now();
+        _selectedTime = DateTime(
+          fallbackDay.year,
+          fallbackDay.month,
+          fallbackDay.day,
+          now.hour,
+          now.minute,
+        );
+      } catch (_) {}
+    }
   }
 
   @override
@@ -172,7 +202,12 @@ class _BarcodeProductDetailSheetState
   }
 
   Future<void> _confirm() async {
-    if (_saving || _quantityError != null) return;
+    if (_saving ||
+        _quantityError != null ||
+        _needsBasisConfirmation ||
+        widget.product.nutrition == null) {
+      return;
+    }
     MealItemSnapshot snapshot;
     try {
       snapshot = _selection.toSnapshot();
@@ -188,7 +223,16 @@ class _BarcodeProductDetailSheetState
 
     setState(() => _saving = true);
     final mealType = autoMealTypeForTime(_selectedTime);
-    final ok = await ref
+    // Keep a stable operationId across retries of the same meal attempt.
+    final opKey =
+        '${widget.product.barcode}|${_basis.name}|$_totalQuantity|${_selectedTime.millisecondsSinceEpoch}';
+    if (_pendingOpKey != opKey || _pendingOpId == null) {
+      _pendingOpKey = opKey;
+      _pendingOpId =
+          'scan_meal_${DateTime.now().microsecondsSinceEpoch}_${math.Random.secure().nextInt(1 << 30)}';
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    final ok = await container
         .read(nutritionControllerProvider.notifier)
         .addMeal(
           MealDraft(
@@ -197,10 +241,13 @@ class _BarcodeProductDetailSheetState
             items: [snapshot],
             source: MealSource.aiAssisted,
           ),
+          operationId: _pendingOpId,
         );
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
+      _pendingOpKey = null;
+      _pendingOpId = null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -351,10 +398,10 @@ class _BarcodeProductDetailSheetState
                   ),
                 ),
                 const SizedBox(height: 20),
-                // Wao 3-segment calorie ring + solid % macro columns (Image 4)
-                Row(
-                  children: [
-                    SizedBox(
+                // Wao 3-segment calorie ring + solid % macro columns (responsive at 320px)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final ringWidget = SizedBox(
                       width: 82,
                       height: 82,
                       child: CustomPaint(
@@ -400,13 +447,11 @@ class _BarcodeProductDetailSheetState
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _WaoMacroColumn(
+                    );
+                    final macroRow = Row(
+                      children: [
+                        Expanded(
+                          child: _WaoMacroColumn(
                             percent: pPct,
                             grams: nutrition == null
                                 ? '—'
@@ -415,7 +460,9 @@ class _BarcodeProductDetailSheetState
                             icon: AppIcons.zapFill,
                             color: JournalMacroColors.protein(theme.brightness),
                           ),
-                          _WaoMacroColumn(
+                        ),
+                        Expanded(
+                          child: _WaoMacroColumn(
                             percent: cPct,
                             grams: nutrition == null
                                 ? '—'
@@ -424,7 +471,9 @@ class _BarcodeProductDetailSheetState
                             icon: AppIcons.wheatFill,
                             color: JournalMacroColors.carbs(theme.brightness),
                           ),
-                          _WaoMacroColumn(
+                        ),
+                        Expanded(
+                          child: _WaoMacroColumn(
                             percent: fPct,
                             grams: nutrition == null
                                 ? '—'
@@ -433,10 +482,27 @@ class _BarcodeProductDetailSheetState
                             icon: AppIcons.dropFill,
                             color: JournalMacroColors.fat(theme.brightness),
                           ),
+                        ),
+                      ],
+                    );
+                    if (constraints.maxWidth < 310 ||
+                        MediaQuery.textScalerOf(context).scale(1) > 1.25) {
+                      return Column(
+                        children: [
+                          ringWidget,
+                          const SizedBox(height: 14),
+                          macroRow,
                         ],
-                      ),
-                    ),
-                  ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        ringWidget,
+                        const SizedBox(width: 12),
+                        Expanded(child: macroRow),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 18),
                 // Blue verified source row (Image 4)
@@ -649,6 +715,78 @@ class _BarcodeProductDetailSheetState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.product.basis == BarcodeNutritionBasis.unconfirmed) ...[
+                  Text(
+                    'Chọn đơn vị trên nhãn dinh dưỡng (g hoặc ml)',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: _needsBasisConfirmation
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          key: const ValueKey('barcode-basis-g'),
+                          label: const Center(child: Text('Theo 100 g')),
+                          selected: _basis == BarcodeNutritionBasis.per100g,
+                          showCheckmark: false,
+                          selectedColor: purple,
+                          labelStyle: TextStyle(
+                            color: _basis == BarcodeNutritionBasis.per100g
+                                ? Colors.white
+                                : theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                          onSelected: (_) => setState(() {
+                            _basis = BarcodeNutritionBasis.per100g;
+                            _basePortionSize =
+                                widget.product.servingSizeG != null &&
+                                    widget.product.servingSizeG! > 0
+                                ? widget.product.servingSizeG!
+                                : 100;
+                            _servingCount = 1;
+                            _countController.text = '1';
+                            _quantityError = null;
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ChoiceChip(
+                          key: const ValueKey('barcode-basis-ml'),
+                          label: const Center(child: Text('Theo 100 ml')),
+                          selected: _basis == BarcodeNutritionBasis.per100ml,
+                          showCheckmark: false,
+                          selectedColor: purple,
+                          labelStyle: TextStyle(
+                            color: _basis == BarcodeNutritionBasis.per100ml
+                                ? Colors.white
+                                : theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                          onSelected: (_) => setState(() {
+                            _basis = BarcodeNutritionBasis.per100ml;
+                            _basePortionSize =
+                                widget.product.servingSizeMl != null &&
+                                    widget.product.servingSizeMl! > 0
+                                ? widget.product.servingSizeMl!
+                                : 100;
+                            _servingCount = 1;
+                            _countController.text = '1';
+                            _quantityError = null;
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Text(
                   'Khẩu phần tùy chỉnh',
                   style: theme.textTheme.labelMedium?.copyWith(
@@ -731,8 +869,12 @@ class _BarcodeProductDetailSheetState
                 SizedBox(
                   height: 50,
                   child: FilledButton(
-                    key: const ValueKey('barcode-confirm-add'),
-                    onPressed: _saving || _quantityError != null
+                    key: const ValueKey('barcode-confirm'),
+                    onPressed:
+                        _saving ||
+                            _quantityError != null ||
+                            _needsBasisConfirmation ||
+                            widget.product.nutrition == null
                         ? null
                         : _confirm,
                     style: FilledButton.styleFrom(
@@ -813,16 +955,21 @@ class _WaoMacroColumn extends StatelessWidget {
         ),
         const SizedBox(height: 3),
         Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 12, color: color),
             const SizedBox(width: 3),
-            Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 9.5,
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 9.5,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

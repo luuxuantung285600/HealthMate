@@ -139,16 +139,25 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Nhìn lại hôm nay'), findsNothing);
           for (final key in [
+            'open-weight-stats',
             'edit-profile',
-            'open-support',
-            'open-goals-quests',
-            'open-privacy',
-            'change-password',
-            'add-metric',
-            'edit-metric-first',
-            'weight-history-older',
+            'open-wellness',
+            'open-food-library',
             'open-journal-export',
+            'open-support',
+            'change-password',
           ]) {
+            await tester.ensureVisible(find.byKey(ValueKey(key)));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+          await tester.ensureVisible(
+            find.byKey(const ValueKey('open-weight-stats')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('open-weight-stats')));
+          await tester.pumpAndSettle();
+          for (final key in ['add-metric', 'edit-metric-first']) {
             await tester.ensureVisible(find.byKey(ValueKey(key)));
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);

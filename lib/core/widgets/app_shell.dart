@@ -94,20 +94,37 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
+  DateTime _selectedMealTime() {
+    final now = DateTime.now();
+    final day = widget.navigationShell.currentIndex <= 1
+        ? ref.read(journalDateProvider)
+        : now;
+    return DateTime(day.year, day.month, day.day, now.hour, now.minute);
+  }
+
   void _openDirectScanner(WaoScanMode mode) {
     _closeQuickAdd();
+    final initialTime = _selectedMealTime();
     Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
-        builder: (_) => BarcodeScannerScreen(mode: mode, directSave: true),
+        builder: (_) => BarcodeScannerScreen(
+          mode: mode,
+          directSave: true,
+          initialTime: initialTime,
+        ),
       ),
     );
   }
 
   void _openWaoLogMeal({int initialTab = 0}) {
     _closeQuickAdd();
+    final initialTime = _selectedMealTime();
     Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
-        builder: (_) => WaoLogMealScreen(initialTab: initialTab),
+        builder: (_) => WaoLogMealScreen(
+          initialTab: initialTab,
+          initialTime: initialTime,
+        ),
       ),
     );
   }

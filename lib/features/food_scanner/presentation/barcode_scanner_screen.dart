@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -8,7 +9,6 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_icons.dart';
-import '../../nutrition/models/nutrition_models.dart';
 import '../data/barcode_product_service.dart';
 import '../data/barcode_scanner_service.dart';
 import '../models/barcode_product_models.dart';
@@ -32,11 +32,13 @@ class BarcodeScannerScreen extends ConsumerStatefulWidget {
   const BarcodeScannerScreen({
     this.mode = WaoScanMode.barcode,
     this.directSave = false,
+    this.initialTime,
     super.key,
   });
 
   final WaoScanMode mode;
   final bool directSave;
+  final DateTime? initialTime;
 
   @override
   ConsumerState<BarcodeScannerScreen> createState() =>
@@ -91,6 +93,7 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
           product: product,
           photoBytes: photoBytes,
           directSave: widget.directSave,
+          initialTime: widget.initialTime,
         ),
       ),
     );
@@ -184,12 +187,27 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
         _isProcessing = true;
         _statusMessage = 'Đang đọc mã vạch từ ảnh...';
       });
+      StreamSubscription<BarcodeCapture>? sub;
       try {
-        final nextCapture = _controller.barcodes.first.timeout(
-          const Duration(seconds: 3),
+        final completer = Completer<BarcodeCapture?>();
+        sub = _controller.barcodes.listen(
+          (capture) {
+            if (!completer.isCompleted) completer.complete(capture);
+          },
+          onError: (Object err, StackTrace st) {
+            if (!completer.isCompleted) completer.completeError(err, st);
+          },
         );
         final found = await _controller.analyzeImage(picked.path);
-        final capture = found ? await nextCapture : null;
+        BarcodeCapture? capture;
+        if (found) {
+          capture = await completer.future.timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => null,
+          );
+        }
+        await sub.cancel();
+        sub = null;
         final code = capture?.barcodes.firstOrNull?.rawValue;
         if (!mounted) return;
         if (code != null && code.isNotEmpty) {
@@ -210,6 +228,8 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
             content: Text('Chưa đọc được mã vạch từ ảnh. Hãy thử ảnh rõ nét hơn.'),
           ),
         );
+      } finally {
+        await sub?.cancel();
       }
       return;
     }
@@ -241,18 +261,31 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
           .analyze(bytes: bytes, mimeType: mime);
       if (!mounted) return;
 
-      final est = suggestion.estimatedNutritionPer100g;
-      final nutrition = NutritionTotals(
-        kcal: est?.kcal ?? 0,
-        proteinG: est?.proteinG ?? 0,
-        carbsG: est?.carbsG ?? 0,
-        fatG: est?.fatG ?? 0,
-        fiberG: est?.fiberG ?? 0,
-        fiberKnown: est?.fiberG != null,
-        proteinKnown: est?.proteinG != null,
-        carbsKnown: est?.carbsG != null,
-        fatKnown: est?.fatG != null,
-      );
+      if (!suggestion.isFood) {
+        setState(() => _isProcessing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Ảnh này không phải món ăn. Hãy chụp hoặc chọn ảnh món ăn rõ nét hơn.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      final nutrition = suggestion.estimatedNutritionPer100g?.totals;
+      if (nutrition == null) {
+        setState(() => _isProcessing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Chưa đủ dữ liệu calo cho món này. Hãy thử ảnh rõ hơn hoặc nhập món thủ công.',
+            ),
+          ),
+        );
+        return;
+      }
+
       final product = BarcodeProduct(
         barcode: 'photo_${DateTime.now().millisecondsSinceEpoch}',
         name: suggestion.dishName,

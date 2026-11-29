@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -11,10 +13,10 @@ import '../../food_library/providers/favorite_food_providers.dart';
 import '../../food_library/providers/food_library_providers.dart';
 import '../../food_scanner/presentation/barcode_product_detail_sheet.dart';
 import '../../food_scanner/presentation/barcode_scanner_screen.dart';
-import '../../nutrition/data/bundled_vietnamese_foods.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/presentation/food_photo_thumbnail.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
+import '../providers/journal_date_provider.dart';
 import 'journal_nutrition_overview.dart';
 
 /// Full-screen Wao-style meal logging screen with 3 tabs:
@@ -25,11 +27,13 @@ class WaoLogMealScreen extends ConsumerStatefulWidget {
   const WaoLogMealScreen({
     this.initialTime,
     this.initialTab = 0,
+    this.initialMealType,
     super.key,
   });
 
   final DateTime? initialTime;
   final int initialTab;
+  final MealType? initialMealType;
 
   @override
   ConsumerState<WaoLogMealScreen> createState() => _WaoLogMealScreenState();
@@ -38,25 +42,29 @@ class WaoLogMealScreen extends ConsumerStatefulWidget {
 class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
   late final TextEditingController _searchController;
   late DateTime _selectedTime;
+  bool _userChangedTime = false;
   late int _tab;
   String _query = '';
-  List<FoodCatalogItem> _bundledFoods = const [];
   bool _saving = false;
+  String? _pendingOpKey;
+  String? _pendingOpId;
 
   @override
   void initState() {
     super.initState();
-    _selectedTime = widget.initialTime ?? DateTime.now();
+    final now = DateTime.now();
+    final fallbackDay = ref.read(journalDateProvider);
+    _selectedTime =
+        widget.initialTime ??
+        DateTime(
+          fallbackDay.year,
+          fallbackDay.month,
+          fallbackDay.day,
+          now.hour,
+          now.minute,
+        );
     _tab = widget.initialTab.clamp(0, 2);
     _searchController = TextEditingController();
-    _loadBundled();
-  }
-
-  Future<void> _loadBundled() async {
-    try {
-      final loaded = await loadBundledVietnameseFoods();
-      if (mounted) setState(() => _bundledFoods = loaded);
-    } catch (_) {}
   }
 
   @override
@@ -79,6 +87,7 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
     );
     if (picked == null || !mounted) return;
     setState(() {
+      _userChangedTime = true;
       _selectedTime = DateTime(
         _selectedTime.year,
         _selectedTime.month,
@@ -125,7 +134,18 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
   Future<void> _saveSnapshot(MealItemSnapshot snapshot) async {
     if (_saving) return;
     setState(() => _saving = true);
-    final mealType = autoMealTypeForTime(_selectedTime);
+    final mealType = !_userChangedTime && widget.initialMealType != null
+        ? widget.initialMealType!
+        : autoMealTypeForTime(_selectedTime);
+    // Keep a stable operationId across retries of the same meal attempt so a
+    // dropped response never creates a duplicate meal on retry.
+    final opKey =
+        '${snapshot.foodId}|${snapshot.name}|${snapshot.quantity}|${snapshot.quantityUnit}|${_selectedTime.millisecondsSinceEpoch}';
+    if (_pendingOpKey != opKey || _pendingOpId == null) {
+      _pendingOpKey = opKey;
+      _pendingOpId =
+          'wao_meal_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 30)}';
+    }
     final ok = await ref
         .read(nutritionControllerProvider.notifier)
         .addMeal(
@@ -135,10 +155,13 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
             items: [snapshot],
             source: MealSource.manual,
           ),
+          operationId: _pendingOpId,
         );
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) {
+      _pendingOpKey = null;
+      _pendingOpId = null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -156,7 +179,11 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
   void _openScanner(WaoScanMode mode) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => BarcodeScannerScreen(mode: mode, directSave: true),
+        builder: (_) => BarcodeScannerScreen(
+          mode: mode,
+          directSave: true,
+          initialTime: _selectedTime,
+        ),
       ),
     );
   }
@@ -187,15 +214,8 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
     );
     final favoritesAsync = ref.watch(favoriteFoodsProvider(100));
 
-    // Merge remote catalog + bundled foods (deduplicated by id/name)
-    final allCatalogMap = <String, FoodCatalogItem>{};
-    for (final item in catalogAsync.value ?? const <FoodCatalogItem>[]) {
-      allCatalogMap[item.id] = item;
-    }
-    for (final item in _bundledFoods) {
-      allCatalogMap.putIfAbsent(item.id, () => item);
-    }
-    final allCatalogFoods = allCatalogMap.values.toList(growable: false);
+    // Use foodCatalogProvider directly so admin-hidden foods are never surfaced.
+    final allCatalogFoods = catalogAsync.value ?? const <FoodCatalogItem>[];
     final personalFoods = (personalAsync.value?.items ?? const <LibraryEntry>[])
         .whereType<PersonalFood>()
         .map((e) => e.asFood())

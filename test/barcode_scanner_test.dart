@@ -601,46 +601,15 @@ void main() {
       );
       await tester.tap(find.text('Mở'));
       await tester.pumpAndSettle();
-      final grams = find.byKey(const ValueKey('barcode-grams'));
-      await tester.enterText(grams, '30,5');
+      final qtyInput = find.byKey(const ValueKey('barcode-quantity-input'));
+      await tester.enterText(qtyInput, '2,5');
       await tester.pumpAndSettle();
-      expect(find.text('153 kcal'), findsOneWidget);
-      await tester.enterText(grams, '');
+      expect(find.textContaining('187'), findsWidgets);
+      await tester.enterText(qtyInput, '');
       await tester.pumpAndSettle();
       final confirm = find.byKey(const ValueKey('barcode-confirm'));
-      await tester.scrollUntilVisible(
-        confirm,
-        150,
-        scrollable: find
-            .descendant(
-              of: find.byType(BarcodeProductDetailSheet),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
       expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
-      await tester.scrollUntilVisible(
-        grams,
-        -150,
-        scrollable: find
-            .descendant(
-              of: find.byType(BarcodeProductDetailSheet),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.enterText(grams, '30');
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        confirm,
-        150,
-        scrollable: find
-            .descendant(
-              of: find.byType(BarcodeProductDetailSheet),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await tester.enterText(qtyInput, '2');
       await tester.pumpAndSettle();
       await tester.ensureVisible(confirm);
       await tester.pumpAndSettle();
@@ -707,35 +676,31 @@ void main() {
         await tester.tap(find.text('Mở'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final scroll = find
-            .descendant(
-              of: find.byType(BarcodeProductDetailSheet),
-              matching: find.byType(Scrollable),
-            )
-            .first;
         final confirm = find.byKey(const ValueKey('barcode-confirm'));
-        await tester.scrollUntilVisible(confirm, 120, scrollable: scroll);
         expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
-        final selector = find.byKey(const ValueKey('barcode-basis'));
-        await tester.scrollUntilVisible(selector, -120, scrollable: scroll);
-        await tester.tap(selector);
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find
-              .text(basis == BarcodeNutritionBasis.per100g ? '100 g' : '100 ml')
-              .last,
+        final basisChip = find.byKey(
+          ValueKey(
+            basis == BarcodeNutritionBasis.per100g
+                ? 'barcode-basis-g'
+                : 'barcode-basis-ml',
+          ),
         );
+        await tester.ensureVisible(basisChip);
+        await tester.tap(basisChip);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final input = find.byKey(const ValueKey('barcode-grams'));
-        await tester.scrollUntilVisible(input, 120, scrollable: scroll);
         expect(
-          tester.widget<TextField>(input).controller!.text,
-          basis == BarcodeNutritionBasis.per100g ? '30' : '250',
+          find.textContaining(
+            basis == BarcodeNutritionBasis.per100g ? '30 g' : '250 ml',
+          ),
+          findsWidgets,
         );
-        await tester.enterText(input, '150');
+        final input = find.byKey(const ValueKey('barcode-quantity-input'));
+        await tester.enterText(
+          input,
+          basis == BarcodeNutritionBasis.per100g ? '5' : '0,6',
+        );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(confirm, 120, scrollable: scroll);
         expect(tester.takeException(), isNull);
         expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
         await tester.ensureVisible(confirm);

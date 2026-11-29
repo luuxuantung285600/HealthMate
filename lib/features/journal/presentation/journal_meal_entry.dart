@@ -15,7 +15,9 @@ import '../../nutrition/presentation/meal_form_dialog.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
 import '../../meal_templates/presentation/meal_template_panel.dart';
 import '../../meal_drafts/data/meal_draft_store.dart';
+import '../../food_scanner/presentation/barcode_scanner_screen.dart';
 import '../providers/journal_date_provider.dart';
+import 'wao_log_meal_screen.dart';
 
 // One active entry flow per session, including profile/disk reads and chooser.
 // Tokens invalidate across A -> B -> A; late cleanup cannot release a new flow.
@@ -72,6 +74,43 @@ Future<void> openJournalMealForm(
       ref.read(authSessionProvider).value?.uid == uid &&
       ref.read(authRepositoryProvider).currentUid == uid;
   try {
+    // Route all standard "Add meal" flows to the unified WaoLogMealScreen /
+    // direct Wao scanner so every entry point uses the modern UI.
+    if (meal == null && suggestedFood == null && duplicateFrom == null) {
+      final now = DateTime.now();
+      final selectedDay = ref.read(journalDateProvider);
+      final targetTime =
+          initialConsumedAt ??
+          DateTime(
+            selectedDay.year,
+            selectedDay.month,
+            selectedDay.day,
+            now.hour,
+            now.minute,
+          );
+      if (initialEntryMode == MealEntryMode.photo) {
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BarcodeScannerScreen(
+              mode: WaoScanMode.foodPhoto,
+              directSave: true,
+              initialTime: targetTime,
+            ),
+          ),
+        );
+        return;
+      }
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => WaoLogMealScreen(
+            initialTime: targetTime,
+            initialMealType: initialType,
+          ),
+        ),
+      );
+      return;
+    }
+
     await _openJournalMealForm(
       context,
       ref,

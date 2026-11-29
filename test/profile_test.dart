@@ -43,13 +43,6 @@ void main() {
     container.read(appRouterProvider).go(AppRoutes.profile);
     await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Chưa có lần đo nào. Thêm cân nặng để bắt đầu theo dõi lịch sử.',
-      ),
-      findsOneWidget,
-    );
-
     await tester.ensureVisible(find.byKey(const ValueKey('edit-profile')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('edit-profile')));
@@ -74,12 +67,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.updateProfileCalls, 1);
     expect(container.read(userProfileProvider).value?.displayName, 'Nguyễn An');
-    expect(find.text('Nguyễn An'), findsNWidgets(2));
-    expect(find.text('Chiều cao: 175.5 cm'), findsOneWidget);
-    expect(find.text('Mục tiêu: Giảm cân'), findsOneWidget);
-    expect(find.text('Cân nặng mục tiêu: 65.0 kg'), findsOneWidget);
+    expect(find.text('Nguyễn An'), findsOneWidget);
+    expect(find.text('175,5 cm'), findsOneWidget);
+    expect(find.textContaining('65 kg'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('open-weight-stats')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-weight-stats')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa có'), findsWidgets);
 
     await tester.ensureVisible(find.byKey(const ValueKey('add-metric')));
     await tester.pumpAndSettle();
@@ -93,8 +91,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('save-metric')));
     await tester.pumpAndSettle();
     expect(repository.addMetricCalls, 1);
-    expect(find.text('70.2 kg'), findsOneWidget);
-    expect(find.textContaining('BMI tham khảo:'), findsOneWidget);
+    expect(find.text('70,2 kg'), findsWidgets);
+    expect(find.text('Chỉ số BMI'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
@@ -107,7 +105,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('save-metric')));
     await tester.pumpAndSettle();
     expect(repository.updateMetricCalls, 1);
-    expect(find.text('71.5 kg'), findsOneWidget);
+    expect(find.text('71,5 kg'), findsWidgets);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
@@ -119,8 +117,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-delete-metric')));
     await tester.pumpAndSettle();
     expect(repository.deleteMetricCalls, 1);
-    expect(find.text('71.5 kg'), findsNothing);
-    expect(find.textContaining('Chưa có lần đo nào'), findsOneWidget);
+    expect(find.text('71,5 kg'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

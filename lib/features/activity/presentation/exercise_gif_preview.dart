@@ -24,6 +24,7 @@ class ExerciseGifPreview extends ConsumerStatefulWidget {
     this.compact = false,
     this.thumbnail = false,
     this.stage = false,
+    this.posterBackdrop = false,
     this.height,
   });
   final ExerciseLibraryEntry entry;
@@ -31,6 +32,7 @@ class ExerciseGifPreview extends ConsumerStatefulWidget {
   final bool compact;
   final bool thumbnail;
   final bool stage;
+  final bool posterBackdrop;
   final double? height;
   @override
   ConsumerState<ExerciseGifPreview> createState() => _ExerciseGifPreviewState();
@@ -158,7 +160,10 @@ class _ExerciseGifPreviewState extends ConsumerState<ExerciseGifPreview>
     final service = ref.watch(exerciseDbServiceProvider);
     _service = service;
     final theme = Theme.of(context);
-    configureExerciseGifWebBackground(theme.brightness == Brightness.dark);
+    configureExerciseGifWebBackground(
+      widget.posterBackdrop || theme.brightness == Brightness.dark,
+    );
+    if (widget.posterBackdrop) return _posterBackdrop();
     if (widget.stage) return _stagePreview(service, theme);
     if (widget.compact && widget.thumbnail) return _thumbnail(service, theme);
     if (widget.compact) return _compactPreview(service, theme);
@@ -376,6 +381,38 @@ class _ExerciseGifPreviewState extends ConsumerState<ExerciseGifPreview>
             darkBackground: Theme.of(context).brightness == Brightness.dark,
           ),
   );
+
+  /// Renders only the background-stripped virtual-human character for dark
+  /// NTC poster cards: crisp face/body silhouette, dimmed brightness, zero box.
+  Widget _posterBackdrop() {
+    if (_uri == null || (!kIsWeb && _bytes == null)) {
+      return const SizedBox.shrink();
+    }
+    final media = kIsWeb
+        ? Image.network(
+            _uri!.toString(),
+            fit: BoxFit.contain,
+            alignment: Alignment.bottomLeft,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          )
+        : _MemoryGif(
+            bytes: _bytes!,
+            sourceId: widget.entry.sourceId,
+            playing: _playing,
+            darkBackground: true,
+          );
+    return ColorFiltered(
+      // Gently lower brightness (~0.76) while keeping face & posture crisp.
+      colorFilter: const ColorFilter.matrix(<double>[
+        0.76, 0, 0, 0, 0,
+        0, 0.76, 0, 0, 0,
+        0, 0, 0.78, 0, 0,
+        0, 0, 0, 0.88, 0,
+      ]),
+      child: media,
+    );
+  }
 
   Widget _compactPreview(ExerciseDbService service, ThemeData theme) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,

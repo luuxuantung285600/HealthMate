@@ -298,9 +298,16 @@ class _MfpCaloriesOverviewCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${number.format(avg)} kcal',
+                            recorded.isEmpty
+                                ? '—'
+                                : '${number.format(avg)} kcal',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
+                              color: recorded.isEmpty
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : null,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -755,9 +762,12 @@ class _MfpMacroBarSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${number.format(avg)}g',
+                  recorded.isEmpty ? '—' : '${number.format(avg)}g',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
+                    color: recorded.isEmpty
+                        ? theme.colorScheme.onSurfaceVariant
+                        : null,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
