@@ -8,11 +8,14 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/utils/local_date_key.dart';
 import '../../../shared/providers/local_clock_provider.dart';
 import '../models/activity_log.dart';
+import '../models/goal_workout_plan.dart';
 import '../models/guided_workout.dart';
 import '../providers/activity_providers.dart';
 import '../providers/managed_workout_providers.dart';
 import '../providers/workout_exercise_provider.dart';
+import '../../profile/providers/profile_providers.dart';
 import 'exercise_gif_preview.dart';
+import 'goal_workout_roadmap_card.dart';
 import 'movement_media_preview.dart';
 import 'exercise_library_screen.dart';
 import 'workout_ui.dart';
@@ -95,6 +98,11 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
     final savedWorkoutCount = managed.requireValue
         .where((w) => savedIds.contains(w.id))
         .length;
+    final profile = ref.watch(userProfileProvider).value;
+    final roadmap = buildGoalWorkoutRoadmap(
+      goal: profile?.healthGoal,
+      workouts: managed.requireValue,
+    );
 
     final q = _search.text.trim().toLowerCase();
     final workouts = managed.requireValue.where((w) {
@@ -207,6 +215,10 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                 onLibrary: widget.onLibrary,
                 onSessions: () {},
               ),
+              if (!_savedOnly) ...[
+                const SizedBox(height: 14),
+                GoalWorkoutRoadmapCard(workouts: managed.requireValue),
+              ],
               const SizedBox(height: 14),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -286,6 +298,7 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                   _NtcPosterCard(
                     workout: workouts[i],
                     featured: i == 0 && _filter == null && !_savedOnly,
+                    recommended: roadmap.isRecommended(workouts[i]),
                     accentPaletteIndex: i,
                   ),
                   const SizedBox(height: 14),
@@ -303,10 +316,12 @@ class _NtcPosterCard extends ConsumerWidget {
     required this.workout,
     required this.featured,
     required this.accentPaletteIndex,
+    this.recommended = false,
   });
 
   final GuidedWorkout workout;
   final bool featured;
+  final bool recommended;
   final int accentPaletteIndex;
 
   static const _palettes = <List<Color>>[
@@ -419,29 +434,36 @@ class _NtcPosterCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text(
-                              featured
-                                  ? 'NỔI BẬT · ${workout.tag.toUpperCase()}'
-                                  : workout.tag.toUpperCase(),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.0,
-                                fontSize: 10.5,
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                recommended
+                                    ? 'PHÙ HỢP MỤC TIÊU · ${workout.tag.toUpperCase()}'
+                                    : featured
+                                    ? 'NỔI BẬT · ${workout.tag.toUpperCase()}'
+                                    : workout.tag.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8,
+                                  fontSize: 10.5,
+                                ),
                               ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           InkWell(
                             borderRadius: BorderRadius.circular(99),
                             onTap: () => ref
@@ -484,6 +506,7 @@ class _NtcPosterCard extends ConsumerWidget {
                       ),
                       const SizedBox(height: 6),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
                             child: Text(

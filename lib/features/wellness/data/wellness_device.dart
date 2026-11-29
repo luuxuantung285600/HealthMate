@@ -86,4 +86,93 @@ class WellnessDevice {
   Future<bool> takeSleepReminderTap(String uid) async =>
       await channel.invokeMethod<bool>('takeSleepReminderTap', {'uid': uid}) ??
       false;
+
+  Future<HealthConnectStatus> healthConnectStatus() async {
+    if (!supported) return const HealthConnectStatus.unavailable();
+    try {
+      final raw = await channel.invokeMethod<String>('healthConnectStatus');
+      return HealthConnectStatus.fromJson(
+        jsonDecode(raw ?? '{}') as Map<String, dynamic>,
+      );
+    } on MissingPluginException {
+      return const HealthConnectStatus.unavailable();
+    } on PlatformException {
+      return const HealthConnectStatus.unavailable();
+    }
+  }
+
+  Future<HealthConnectStatus> requestHealthConnectPermissions() async {
+    if (!supported) return const HealthConnectStatus.unavailable();
+    final raw = await channel.invokeMethod<String>(
+      'requestHealthConnectPermissions',
+    );
+    return HealthConnectStatus.fromJson(
+      jsonDecode(raw ?? '{}') as Map<String, dynamic>,
+    );
+  }
+
+  Future<bool> openHealthConnectSettings() async {
+    if (!supported) return false;
+    return await channel.invokeMethod<bool>('openHealthConnectSettings') ??
+        false;
+  }
+
+  Future<HealthConnectSyncResult> syncHealthConnectSteps(String uid) async {
+    if (!supported) {
+      throw const FormatException(
+        'Đồng bộ Health Connect / Google Fit chỉ hỗ trợ trên Android.',
+      );
+    }
+    final raw = await channel.invokeMethod<String>(
+      'syncHealthConnectSteps',
+      {'uid': uid},
+    );
+    final data = jsonDecode(raw ?? '{}') as Map<String, dynamic>;
+    return HealthConnectSyncResult(
+      syncedDays: (data['syncedDays'] as num?)?.toInt() ?? 0,
+      todaySteps: (data['todaySteps'] as num?)?.toInt() ?? 0,
+      syncedAt: DateTime.fromMillisecondsSinceEpoch(
+        (data['syncedAt'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+}
+
+class HealthConnectStatus {
+  const HealthConnectStatus({
+    required this.status,
+    required this.available,
+    required this.granted,
+  });
+
+  const HealthConnectStatus.unavailable()
+    : status = 'unavailable',
+      available = false,
+      granted = false;
+
+  factory HealthConnectStatus.fromJson(Map<String, dynamic> data) =>
+      HealthConnectStatus(
+        status: (data['status'] as String?) ?? 'unavailable',
+        available: data['available'] == true,
+        granted: data['granted'] == true,
+      );
+
+  final String status;
+  final bool available;
+  final bool granted;
+
+  bool get needsUpdate => status == 'update_required';
+}
+
+class HealthConnectSyncResult {
+  const HealthConnectSyncResult({
+    required this.syncedDays,
+    required this.todaySteps,
+    required this.syncedAt,
+  });
+
+  final int syncedDays;
+  final int todaySteps;
+  final DateTime syncedAt;
 }

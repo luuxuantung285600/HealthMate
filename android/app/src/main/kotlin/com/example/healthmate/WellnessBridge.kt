@@ -18,6 +18,11 @@ class WellnessBridge(private val activity: MainActivity, private val channel: Me
     private var tappedUid: String? = null
     private var sleepTappedUid: String? = null
     private val storage = WellnessStorage(activity)
+    private val healthConnect = HealthConnectSync(activity, storage)
+
+    fun onHealthConnectPermissionsResult(granted: Set<String>) {
+        healthConnect.onPermissionsResult(granted)
+    }
     fun receiveIntent(intent: Intent?) {
         if (intent?.action == "healthmate.OPEN_JOURNAL") {
             tappedUid = intent.getStringExtra("reminderUid")
@@ -131,6 +136,10 @@ class WellnessBridge(private val activity: MainActivity, private val channel: Me
                 }
                 "stopSteps" -> { owner(call)
                     activity.stopService(Intent(activity, StepTrackingService::class.java)); result.success(null) }
+                "healthConnectStatus" -> healthConnect.getStatus(result)
+                "requestHealthConnectPermissions" -> healthConnect.requestPermissions(result)
+                "openHealthConnectSettings" -> healthConnect.openSettings(result)
+                "syncHealthConnectSteps" -> healthConnect.syncSteps(owner(call), result)
                 "clearAccount" -> {
                     val uid = requireNotNull(call.argument<String>("uid"))
                     require(uid.isNotBlank() && uid.length <= 128)

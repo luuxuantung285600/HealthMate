@@ -35,6 +35,8 @@ import 'journal_nutrition_overview.dart';
 import '../../../core/widgets/details_disclosure.dart';
 import '../../reports/presentation/day_review_controls.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
+import '../../profile/providers/profile_providers.dart';
+import '../../wellness/models/meal_plan_suggestion.dart';
 import 'delete_journal_entry_dialog.dart';
 
 class JournalScreen extends ConsumerStatefulWidget {
@@ -401,6 +403,82 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           day: selectedDate,
           meals: mealsState,
           compact: true,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Builder(
+          builder: (ctx) {
+            final theme = Theme.of(ctx);
+            final isDark = theme.brightness == Brightness.dark;
+            final profile = ref.watch(userProfileProvider).value;
+            final strategy = GoalMealStrategy.forGoal(profile?.healthGoal);
+            final accent = isDark
+                ? const Color(0xFFA78BFA)
+                : const Color(0xFF7C4DFF);
+            return InkWell(
+              key: const ValueKey('open-goal-meal-plan'),
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => ctx.push('${AppRoutes.wellness}?tab=1'),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF171A24) : Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF282D3D)
+                        : const Color(0xFFE6E8F0),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(AppIcons.utensils, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strategy.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            strategy.badge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      AppIcons.chevronRight,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
         const SizedBox(height: AppSpacing.sm),
         MealLogSection(

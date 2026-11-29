@@ -17,6 +17,9 @@ import '../../nutrition/models/food_diet.dart';
 import '../../nutrition/models/food_avoidance.dart';
 import '../../nutrition_targets/providers/nutrition_target_providers.dart';
 import '../../nutrition/presentation/food_diet_filter.dart';
+import '../../nutrition/presentation/food_photo_thumbnail.dart';
+import '../../journal/presentation/journal_nutrition_overview.dart';
+import '../../nutrition_targets/models/nutrition_target.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/presentation/meal_form_dialog.dart';
@@ -27,6 +30,7 @@ import '../providers/wellness_providers.dart';
 import '../providers/sleep_insight_providers.dart';
 import 'energy_panel.dart';
 import 'delete_meal_plan_dialog.dart';
+import 'health_connect_steps_card.dart';
 import 'meal_plan_suggestion_dialog.dart';
 import 'sleep_insights.dart';
 import 'weight_progress_panel.dart';
@@ -890,6 +894,8 @@ class _StepPanelState extends WellnessPanelState<StepPanel>
           ),
         ],
         const SizedBox(height: 16),
+        HealthConnectStepsCard(onSynced: refresh),
+        const SizedBox(height: 16),
         const Text('Lịch sử đã đồng bộ · 30 ngày có dữ liệu gần nhất'),
         StepEnergyCard(steps: row?['steps'] as int?),
         history.when(
@@ -1011,6 +1017,12 @@ class MealPlannerPanel extends ConsumerStatefulWidget {
 class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
   bool suggesting = false;
   late DateTime week;
+  int _selectedDayIndex = 0;
+  FoodDietPreference? _dietOverride;
+
+  FoodDietPreference _effectiveDiet(Object? dietAnswer) =>
+      _dietOverride ?? FoodDietPreference.fromAnswer(dietAnswer);
+
   @override
   void initState() {
     super.initState();
@@ -1090,9 +1102,7 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
             date: date,
             type: type,
             catalog: catalog,
-            initialDiet: FoodDietPreference.fromAnswer(
-              profile.personalization?['diet'],
-            ),
+            initialDiet: _effectiveDiet(profile.personalization?['diet']),
             avoidance: FoodAvoidance.fromText(
               profile.personalization?['avoidFoods'],
             ),
@@ -1150,9 +1160,7 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
         builder: (_) => AccountBoundDialog(
           child: MealFormDialog(
             catalog: catalog,
-            initialDiet: FoodDietPreference.fromAnswer(
-              profile.personalization?['diet'],
-            ),
+            initialDiet: _effectiveDiet(profile.personalization?['diet']),
             avoidance: FoodAvoidance.fromText(
               profile.personalization?['avoidFoods'],
             ),
@@ -1201,9 +1209,7 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
       );
     }
     if (!_currentPlanSession(uid, generation)) return;
-    final diet = FoodDietPreference.fromAnswer(
-      profile.personalization?['diet'],
-    );
+    final diet = _effectiveDiet(profile.personalization?['diet']);
     final avoidance = FoodAvoidance.fromText(
       profile.personalization?['avoidFoods'],
     );
@@ -1216,6 +1222,7 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
       targets: targets,
       diet: diet,
       avoidance: avoidance,
+      goal: profile.healthGoal,
     );
     final drafts = suggestion.drafts;
     if (drafts.isEmpty) {
@@ -1247,19 +1254,364 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
     );
   }
 
+  Future<void> swapMeal(
+    DateTime date,
+    MealType type, {
+    PlannedMeal? existing,
+    double? targetKcal,
+  }) async {
+    final uid = ref.read(authSessionProvider).value?.uid;
+    final generation = _planSessionGeneration;
+    if (uid == null || !_currentPlanSession(uid, generation)) return;
+    await act((_) async {
+      final catalog = await ref.read(foodCatalogProvider.future);
+      final profile = await ref
+          .read(userProfileProvider.future)
+          .timeout(const Duration(seconds: 15));
+      if (profile == null || !_currentPlanSession(uid, generation)) return;
+      final diet = _effectiveDiet(profile.personalization?['diet']);
+      final avoidance = FoodAvoidance.fromText(
+        profile.personalization?['avoidFoods'],
+      );
+      final strategy = GoalMealStrategy.forGoal(profile.healthGoal);
+      final desiredKcal =
+          existing?.totals.kcal ??
+          (targetKcal == null ? null : targetKcal * (strategy.shares[type] ?? .25));
+      final excludeIds = {
+        for (final item in existing?.items ?? const <MealItemSnapshot>[])
+          item.foodId,
+      };
+      final options = suggestMealSwapOptions(
+        type: type,
+        catalog: catalog,
+        desiredKcal: desiredKcal,
+        excludeFoodIds: excludeIds,
+        diet: diet,
+        avoidance: avoidance,
+        goal: profile.healthGoal,
+      );
+      if (!mounted || !_currentPlanSession(uid, generation)) return;
+      if (options.isEmpty) {
+        setState(() => message = 'Chưa tìm thấy món thay thế phù hợp.');
+        return;
+      }
+      final picked = await showModalBottomSheet<List<MealItemSnapshot>>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetCtx) {
+          final sheetTheme = Theme.of(sheetCtx);
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.72,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Đổi món · ${type.label}',
+                      style: sheetTheme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      strategy.badge,
+                      style: sheetTheme.textTheme.bodySmall?.copyWith(
+                        color: sheetTheme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: options.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, idx) {
+                          final items = options[idx];
+                          final primary = items.first;
+                          final totals = sumNutritionTotals(
+                            items.map((i) => i.nutrition),
+                          );
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => Navigator.pop(sheetCtx, items),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: sheetTheme.brightness == Brightness.dark
+                                    ? const Color(0xFF1A1E29)
+                                    : const Color(0xFFF6F7FB),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                children: [
+                                  FoodPhotoThumbnail(
+                                    foodId: primary.foodId,
+                                    foodName: primary.name,
+                                    size: 48,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          primary.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: sheetTheme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${snapshotQuantityLabel(primary)} · ${foodNumber(totals.kcal)} kcal · Đ ${foodNumber(totals.proteinG)}g · B ${foodNumber(totals.carbsG)}g · Bé ${foodNumber(totals.fatG)}g',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: sheetTheme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: sheetTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(AppIcons.chevronRight, size: 18),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      if (picked == null || !_currentPlanSession(uid, generation)) return;
+      final draft = MealDraft(
+        type: type,
+        consumedAt: DateTime(date.year, date.month, date.day, switch (type) {
+          MealType.breakfast => 7,
+          MealType.lunch => 12,
+          MealType.dinner => 18,
+          MealType.snack => 15,
+        }),
+        items: picked,
+        source: MealSource.manual,
+      );
+      await ref.read(wellnessRepositoryProvider).savePlan(uid, draft);
+      if (mounted && _currentPlanSession(uid, generation)) {
+        setState(() => message = 'Đã đổi món cho ${type.label}.');
+      }
+    });
+  }
+
+  static String _weekdayShort(DateTime d) => switch (d.weekday) {
+    DateTime.monday => 'T2',
+    DateTime.tuesday => 'T3',
+    DateTime.wednesday => 'T4',
+    DateTime.thursday => 'T5',
+    DateTime.friday => 'T6',
+    DateTime.saturday => 'T7',
+    _ => 'CN',
+  };
+
+  static IconData _mealTypeIcon(MealType type) => switch (type) {
+    MealType.breakfast => AppIcons.sun,
+    MealType.lunch => AppIcons.utensils,
+    MealType.dinner => AppIcons.moon,
+    MealType.snack => AppIcons.bowlFood,
+  };
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF171A24) : Colors.white;
+    final subBg = isDark ? const Color(0xFF1F2433) : const Color(0xFFF3F5FA);
+    final borderCol = isDark
+        ? const Color(0xFF282D3D)
+        : const Color(0xFFE6E8F0);
+    final accent = isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C4DFF);
+
     final plans = ref.watch(plansProvider(week));
+    final profile = ref.watch(userProfileProvider).value;
+    final weeklyTargets = ref.watch(weeklyNutritionTargetsProvider(week)).value ??
+        const <NutritionTarget>[];
+    final strategy = GoalMealStrategy.forGoal(profile?.healthGoal);
+
     // Keep the auto-disposed catalog alive while opening/editing a plan.
     ref.watch(foodCatalogProvider);
     final now = localDateOnly(ref.watch(localClockProvider));
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('Thực đơn 7 ngày', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        const Text('Chỉ bữa đã xác nhận ăn mới được tính vào nhật ký.'),
-        const SizedBox(height: 12),
+    final selectedDate = DateTime(
+      week.year,
+      week.month,
+      week.day + _selectedDayIndex,
+    );
+    final selectedTarget = targetForDate(
+      weeklyTargets,
+      localDateKey(selectedDate),
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+        // 1. Wao-style Goal Banner Card
+        Container(
+          key: const ValueKey('goal-meal-strategy-card'),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderCol),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(AppIcons.utensils, color: accent, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strategy.title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            strategy.badge,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                strategy.summary,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final option in FoodDietPreference.values)
+                    ChoiceChip(
+                      key: ValueKey('meal-plan-diet-${option.name}'),
+                      label: Text(option.label),
+                      selected:
+                          _effectiveDiet(profile?.personalization?['diet']) == option,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      selectedColor: accent.withValues(alpha: 0.16),
+                      side: BorderSide(
+                        color:
+                            _effectiveDiet(profile?.personalization?['diet']) == option
+                            ? accent
+                            : borderCol,
+                      ),
+                      labelStyle: theme.textTheme.labelSmall?.copyWith(
+                        color:
+                            _effectiveDiet(profile?.personalization?['diet']) == option
+                            ? accent
+                            : theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onSelected: busy || suggesting
+                          ? null
+                          : (_) => setState(() => _dietOverride = option),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              plans.maybeWhen(
+                data: (values) => FilledButton.icon(
+                  key: const ValueKey('suggest-week-plan'),
+                  onPressed: busy || suggesting
+                      ? null
+                      : () async {
+                          final uid = ref.read(authSessionProvider).value?.uid;
+                          final generation = _planSessionGeneration;
+                          setState(() => suggesting = true);
+                          try {
+                            await suggest(values);
+                          } catch (e) {
+                            if (uid != null &&
+                                _currentPlanSession(uid, generation)) {
+                              setState(() => message = _failure(e));
+                            }
+                          } finally {
+                            if (mounted) setState(() => suggesting = false);
+                          }
+                        },
+                  icon: suggesting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(AppIcons.sparkles, size: 17),
+                  label: Text(
+                    suggesting
+                        ? 'Đang tạo thực đơn…'
+                        : 'Gợi ý thực đơn 7 ngày theo mục tiêu',
+                  ),
+                ),
+                orElse: () => const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 2. Week Navigation + 7-Day Horizontal Selector Strip (Wao style)
         Row(
           children: [
             IconButton(
@@ -1267,8 +1619,7 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
               onPressed: busy || suggesting
                   ? null
                   : () => setState(
-                      () =>
-                          week = DateTime(week.year, week.month, week.day - 7),
+                      () => week = DateTime(week.year, week.month, week.day - 7),
                     ),
               icon: const Icon(AppIcons.chevronLeft),
             ),
@@ -1276,6 +1627,9 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
               child: Text(
                 '${DateFormat('dd/MM').format(week)} – ${DateFormat('dd/MM').format(DateTime(week.year, week.month, week.day + 6))}',
                 textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             IconButton(
@@ -1283,143 +1637,459 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
               onPressed: busy || suggesting
                   ? null
                   : () => setState(
-                      () =>
-                          week = DateTime(week.year, week.month, week.day + 7),
+                      () => week = DateTime(week.year, week.month, week.day + 7),
                     ),
               icon: const Icon(AppIcons.chevronRight),
             ),
           ],
         ),
+        const SizedBox(height: 6),
         feedback(),
         plans.when(
           skipLoadingOnReload: false,
-          loading: () => const LinearProgressIndicator(),
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: LinearProgressIndicator(),
+          ),
           error: (_, _) => _problem(() => ref.invalidate(plansProvider(week))),
-          data: (values) => Column(
-            children: [
-              OutlinedButton(
-                key: const ValueKey('suggest-week-plan'),
-                onPressed: busy || suggesting
-                    ? null
-                    : () async {
-                        final uid = ref.read(authSessionProvider).value?.uid;
-                        final generation = _planSessionGeneration;
-                        setState(() => suggesting = true);
-                        try {
-                          await suggest(values);
-                        } catch (e) {
-                          if (uid != null &&
-                              _currentPlanSession(uid, generation)) {
-                            setState(() => message = _failure(e));
-                          }
-                        } finally {
-                          if (mounted) setState(() => suggesting = false);
-                        }
-                      },
-                child: const Text('Gợi ý thực đơn'),
-              ),
-              const SizedBox(height: 16),
-              for (var index = 0; index < 7; index++)
-                Builder(
-                  builder: (_) {
-                    final date = DateTime(
-                      week.year,
-                      week.month,
-                      week.day + index,
-                    );
-                    final daily = values.where((p) => p.date == date).toList();
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 12,
-                          children: [
-                            Text(
-                              DateFormat('EEEE dd/MM', 'vi').format(date),
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            if (daily.isEmpty) const Text('Chưa lập bữa nào.'),
-                            if (daily.isNotEmpty)
-                              Text(
-                                '${foodNumber(sumNutritionTotals(daily.map((p) => p.totals)).kcal)} kcal dự kiến',
-                              ),
-                            for (final type in MealType.values)
-                              Builder(
-                                builder: (_) {
-                                  final plan = daily
-                                      .where((p) => p.type == type)
-                                      .firstOrNull;
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
+          data: (values) {
+            final daily = values
+                .where((p) => p.date == selectedDate)
+                .toList();
+            final dailyTotals = daily.isEmpty
+                ? const NutritionTotals(kcal: 0, proteinG: 0, carbsG: 0, fatG: 0)
+                : sumNutritionTotals(daily.map((p) => p.totals));
+            final targetKcal = selectedTarget?.kcalTarget;
+            final progress = targetKcal != null && targetKcal > 0
+                ? (dailyTotals.kcal / targetKcal).clamp(0.0, 1.0)
+                : 0.0;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 7-day pill strip
+                Row(
+                  children: [
+                    for (var index = 0; index < 7; index++)
+                      Expanded(
+                        child: Builder(
+                          builder: (_) {
+                            final d = DateTime(
+                              week.year,
+                              week.month,
+                              week.day + index,
+                            );
+                            final selected = index == _selectedDayIndex;
+                            final hasMeals = values.any((p) => p.date == d);
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 2),
+                              child: InkWell(
+                                key: ValueKey('meal-plan-day-$index'),
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () =>
+                                    setState(() => _selectedDayIndex = index),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected ? accent : cardBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: selected ? accent : borderCol,
+                                    ),
+                                  ),
+                                  child: Column(
                                     children: [
-                                      ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        title: Text(type.label),
-                                        subtitle: Text(
-                                          plan == null
-                                              ? 'Chưa có kế hoạch'
-                                              : plan.items
-                                                    .map(
-                                                      (i) =>
-                                                          '${i.name} · ${snapshotQuantityLabel(i)}',
-                                                    )
-                                                    .join('\n'),
-                                        ),
-                                        trailing: IconButton(
-                                          tooltip: 'Chỉnh kế hoạch',
-                                          icon: const Icon(AppIcons.squarePen),
-                                          onPressed:
-                                              busy ||
-                                                  suggesting ||
-                                                  plan?.loggedMealId != null
-                                              ? null
-                                              : () => edit(
-                                                  date,
-                                                  type,
-                                                  existing: plan,
-                                                ),
+                                      Text(
+                                        _weekdayShort(d),
+                                        maxLines: 1,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: selected
+                                                  ? Colors.white
+                                                  : theme.colorScheme
+                                                        .onSurfaceVariant,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${d.day}',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: selected
+                                                  ? Colors.white
+                                                  : theme.colorScheme.onSurface,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Container(
+                                        width: 5,
+                                        height: 5,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: hasMeals
+                                              ? (selected
+                                                    ? Colors.white
+                                                    : const Color(0xFF10B981))
+                                              : Colors.transparent,
                                         ),
                                       ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // 3. Selected Day Summary Card (Wao Calorie + Macro Bar)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: borderCol),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            DateFormat('EEEE, dd/MM', 'vi')
+                                .format(selectedDate),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            targetKcal != null
+                                ? '${foodNumber(dailyTotals.kcal)} / ${foodNumber(targetKcal)} kcal'
+                                : '${foodNumber(dailyTotals.kcal)} kcal dự kiến',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: accent,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: daily.isEmpty ? 0 : progress,
+                          minHeight: 7,
+                          color: accent,
+                          backgroundColor: subBg,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _PlanMacroChip(
+                              icon: AppIcons.zapFill,
+                              color: JournalMacroColors.protein(theme.brightness),
+                              label: 'Đạm',
+                              value: '${foodNumber(dailyTotals.proteinG)}g',
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PlanMacroChip(
+                              icon: AppIcons.wheatFill,
+                              color: JournalMacroColors.carbs(theme.brightness),
+                              label: 'Đường bột',
+                              value: '${foodNumber(dailyTotals.carbsG)}g',
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PlanMacroChip(
+                              icon: AppIcons.dropFill,
+                              color: JournalMacroColors.fat(theme.brightness),
+                              label: 'Chất béo',
+                              value: '${foodNumber(dailyTotals.fatG)}g',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // 4. 4 Meal Slot Cards for Selected Day
+                for (final type in MealType.values)
+                  Builder(
+                    builder: (_) {
+                      final plan = daily
+                          .where((p) => p.type == type)
+                          .firstOrNull;
+                      final logged = plan?.loggedMealId != null;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: borderCol),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: subBg,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    _mealTypeIcon(type),
+                                    size: 17,
+                                    color: accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        type.label,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
                                       if (plan != null)
-                                        Wrap(
-                                          spacing: 8,
-                                          children: [
-                                            if (!date.isAfter(now))
-                                              TextButton(
-                                                onPressed: busy || suggesting
-                                                    ? null
-                                                    : () => log(plan),
-                                                child: Text(
-                                                  plan.loggedMealId != null
-                                                      ? 'Đã ghi · Kiểm tra'
-                                                      : 'Xác nhận đã ăn',
-                                                ),
+                                        Text(
+                                          '${foodNumber(plan.totals.kcal)} kcal · Đ ${foodNumber(plan.totals.proteinG)}g · B ${foodNumber(plan.totals.carbsG)}g · Bé ${foodNumber(plan.totals.fatG)}g',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
                                               ),
-                                            TextButton(
-                                              onPressed: busy || suggesting
-                                                  ? null
-                                                  : () => remove(plan),
-                                              child: const Text('Xóa kế hoạch'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Chỉnh kế hoạch',
+                                  icon: const Icon(AppIcons.squarePen, size: 18),
+                                  onPressed: busy || suggesting || logged
+                                      ? null
+                                      : () => edit(
+                                          selectedDate,
+                                          type,
+                                          existing: plan,
+                                        ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            if (plan == null)
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    'Chưa có món cho ${type.label.toLowerCase()}.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: busy || suggesting
+                                        ? null
+                                        : () => swapMeal(
+                                            selectedDate,
+                                            type,
+                                            targetKcal: targetKcal,
+                                          ),
+                                    icon: const Icon(
+                                      AppIcons.sparkles,
+                                      size: 15,
+                                    ),
+                                    label: const Text('Gợi ý món'),
+                                  ),
+                                ],
+                              )
+                            else ...[
+                              for (final item in plan.items)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Row(
+                                    children: [
+                                      FoodPhotoThumbnail(
+                                        foodId: item.foodId,
+                                        foodName: item.name,
+                                        size: 46,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              item.name,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            Text(
+                                              '${snapshotQuantityLabel(item)} · ${foodNumber(item.nutrition.kcal)} kcal',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: theme.colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
                                             ),
                                           ],
                                         ),
+                                      ),
                                     ],
-                                  );
-                                },
+                                  ),
+                                ),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  if (!logged)
+                                    TextButton.icon(
+                                      onPressed: busy || suggesting
+                                          ? null
+                                          : () => swapMeal(
+                                              selectedDate,
+                                              type,
+                                              existing: plan,
+                                              targetKcal: targetKcal,
+                                            ),
+                                      icon: const Icon(
+                                        AppIcons.refreshCw,
+                                        size: 15,
+                                      ),
+                                      label: const Text('Đổi món'),
+                                    ),
+                                  if (!selectedDate.isAfter(now))
+                                    TextButton(
+                                      onPressed: busy || suggesting
+                                          ? null
+                                          : () => log(plan),
+                                      child: Text(
+                                        logged
+                                            ? 'Đã ghi · Kiểm tra'
+                                            : 'Xác nhận đã ăn',
+                                      ),
+                                    ),
+                                  TextButton(
+                                    onPressed: busy || suggesting
+                                        ? null
+                                        : () => remove(plan),
+                                    child: const Text('Xóa kế hoạch'),
+                                  ),
+                                ],
                               ),
+                            ],
                           ],
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
+                Text(
+                  'Chỉ bữa bạn bấm "Xác nhận đã ăn" mới được ghi vào Nhật ký dinh dưỡng.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ],
+      ),
+    );
+  }
+}
+
+class _PlanMacroChip extends StatelessWidget {
+  const _PlanMacroChip({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1F2433) : const Color(0xFFF3F5FA),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

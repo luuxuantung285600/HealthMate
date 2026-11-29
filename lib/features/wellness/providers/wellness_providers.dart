@@ -336,3 +336,35 @@ final stepHistoryProvider = StreamProvider.autoDispose<List<StepDay>>((ref) {
   if (uid == null) return Stream.value([]);
   return ref.watch(wellnessRepositoryProvider).watchStepDays(uid);
 }, retry: (_, _) => null);
+
+final healthConnectStatusProvider =
+    FutureProvider.autoDispose<HealthConnectStatus>((ref) async {
+      final device = ref.watch(wellnessDeviceProvider);
+      if (!device.supported) return const HealthConnectStatus.unavailable();
+      return device.healthConnectStatus();
+    });
+
+Future<HealthConnectSyncResult> syncHealthConnectStepsToCloud(
+  WidgetRef ref,
+) async {
+  final uid = ref.read(authSessionProvider).value?.uid;
+  if (uid == null) {
+    throw const FormatException('Vui lòng đăng nhập để đồng bộ bước chân.');
+  }
+  final device = ref.read(wellnessDeviceProvider);
+  await device.setAccount(uid);
+  final result = await device.syncHealthConnectSteps(uid);
+  final data = await device.steps(uid);
+  final days = (data['days'] as Map?) ?? const {};
+  final repo = ref.read(wellnessRepositoryProvider);
+  for (final entry in days.entries) {
+    if (ref.read(authSessionProvider).value?.uid != uid) break;
+    await repo.syncSteps(uid, {
+      'day': entry.key,
+      ...Map<String, dynamic>.from(entry.value as Map),
+    });
+  }
+  ref.invalidate(healthConnectStatusProvider);
+  ref.invalidate(stepHistoryProvider);
+  return result;
+}

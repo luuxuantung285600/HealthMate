@@ -118,7 +118,7 @@ void main() {
       expect(cover, findsOneWidget);
       expect(
         tester.widget<ExerciseGifPreview>(cover).entry.sourceId,
-        'NCmbLCw',
+        'dK9394r',
       );
       stream.add([]);
       await tester.pumpAndSettle();

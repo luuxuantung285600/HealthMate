@@ -24,6 +24,7 @@ import '../../nutrition_targets/providers/nutrition_target_providers.dart';
 import '../../weekly_reflection/models/weekly_reflection.dart';
 import '../../weekly_reflection/providers/weekly_reflection_providers.dart';
 import '../../wellness/models/wellness_models.dart';
+import '../../wellness/presentation/health_connect_steps_card.dart';
 import '../../wellness/providers/wellness_providers.dart';
 import '../models/body_metric.dart';
 import '../models/profile_validation.dart';
@@ -1397,6 +1398,8 @@ class _ProfileStepsStatsScreenState
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const HealthConnectStepsCard(),
           const SizedBox(height: 16),
           // Bước chân & mức độ hoạt động reference card
           Container(

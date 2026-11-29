@@ -3,8 +3,11 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_icons.dart';
+import '../../profile/providers/profile_providers.dart';
 import '../models/exercise_library_entry.dart';
+import '../models/goal_workout_plan.dart';
 import '../providers/exercise_library_providers.dart';
+import '../providers/managed_workout_providers.dart';
 import 'exercise_gif_preview.dart';
 import 'workout_ui.dart';
 
@@ -413,6 +416,91 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
                               onLibrary: () {},
                               onSessions: widget.onOpenWorkouts!,
                             ),
+                            if (_search.text.isEmpty &&
+                                MediaQuery.textScalerOf(context).scale(1) <=
+                                    1.5) ...[
+                              const SizedBox(height: 12),
+                              Builder(
+                                builder: (ctx) {
+                                  final profile = ref
+                                      .watch(userProfileProvider)
+                                      .value;
+                                  final workouts =
+                                      ref.watch(managedWorkoutsProvider).value ??
+                                      const [];
+                                  final roadmap = buildGoalWorkoutRoadmap(
+                                    goal: profile?.healthGoal,
+                                    workouts: workouts,
+                                  );
+                                  return InkWell(
+                                    key: const ValueKey(
+                                      'open-goal-workout-roadmap',
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: widget.onOpenWorkouts,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 11,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: pillFill,
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            AppIcons.sparkles,
+                                            size: 18,
+                                            color: titleInk,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  roadmap.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: titleInk,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  '${roadmap.sessionsPerWeek} buổi/tuần · Xem lịch tập theo mục tiêu',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: mutedInk,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            AppIcons.chevronRight,
+                                            size: 18,
+                                            color: mutedInk,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ],
                           SizedBox(
                             height:
