@@ -1,3 +1,4 @@
+import {userFacingError,errorPanel} from './ui-errors.mjs';
 import {supportStatuses,supportTypes,supportTopics,supportTopicLabel,supportText,filterSupport} from './support-model.mjs';
 import {entityVersion} from './validation.mjs';
 import {liveScope,observe} from './live-scope.mjs';
@@ -24,8 +25,8 @@ export async function supportPage({host,api,h,button,isCurrent,onDispose,drafts}
         return await observe(listScope,api,'watchPage',['support_tickets',{cursor,isCurrent:active}],result=>{if(!active())return;
         rows=result.rows;hasMore=result.hasMore;pageNumber=page;if(hasMore)cursors[page]=result.cursor;
         if(refreshList)refreshList();else list();
-        },e=>{refreshList=null;host.replaceChildren(h('p',{class:'error'},e.message),button('Thử lại',()=>load(cursor,page)));},()=>api.listPage('support_tickets',{cursor,isCurrent:active}));
-      }catch(e){if(active())host.replaceChildren(h('p',{class:'error'},e.message),button('Thử lại',()=>load(cursor,page)));}
+        },e=>{refreshList=null;host.replaceChildren(errorPanel(h,e),button('Thử lại',()=>load(cursor,page)));},()=>api.listPage('support_tickets',{cursor,isCurrent:active}));
+      }catch(e){if(active())host.replaceChildren(errorPanel(h,e),button('Thử lại',()=>load(cursor,page)));}
     }
     function list(){
       if(!current())return;detailRevision++;
@@ -47,10 +48,10 @@ export async function supportPage({host,api,h,button,isCurrent,onDispose,drafts}
             h('button',{type:'button',class:'button secondary',disabled:pageNumber===1,onClick:()=>load(cursors[pageNumber-2],pageNumber-1)},'Trước'),
             h('button',{type:'button',class:'button secondary',disabled:!hasMore,onClick:()=>load(cursors[pageNumber],pageNumber+1)},'Sau'))));
       }
-      host.replaceChildren(h('section',{class:'panel'},h('div',{class:'toolbar'},searchInput,
+      host.replaceChildren(h('section',{class:'panel'},h('div',{class:'support-filters'},searchInput,
         select('Loại yêu cầu',supportTypes,type,v=>type=v),select('Trạng thái',supportStatuses,status,v=>status=v),
         select('Chủ đề',{...supportTopics,unclassified:'Chưa phân loại'},topic,v=>topic=v),
-        button('Tải lại',()=>discardAnd(()=>supportPage({host,api,h,button,isCurrent,onDispose,drafts})))),h('p',{class:'muted'},'Cập nhật mới nhất lên đầu, tự đồng bộ khi có kết nối. Tìm kiếm, loại, chủ đề và trạng thái chỉ lọc trang đang xem.'),tableHost));refreshList=render;render();
+        button('Tải lại',()=>discardAnd(()=>supportPage({host,api,h,button,isCurrent,onDispose,drafts})))),h('p',{class:'muted'},'Mới nhất trước · Bộ lọc chỉ áp dụng cho trang đang xem.'),tableHost));refreshList=render;render();
     }
     async function detail(id){
       if(!current())return;stopList?.();stopDetail?.();const detailScope=liveScope(detailHost,current,scope.add);stopDetail=detailScope.stop;
@@ -64,7 +65,7 @@ export async function supportPage({host,api,h,button,isCurrent,onDispose,drafts}
         let busy=false,statusDirty=false;statusDraftDirty=false;
         let confirmedTicket=ticket;
         const error=h('p',{class:'error',role:'alert'});
-        const controls=h('div',{class:'toolbar'}),thread=h('div',{class:'support-thread'});
+        const controls=h('div',{class:'support-actions'}),thread=h('div',{class:'support-thread'});
         function message(label,text,at,admin=false){return h('article',{class:`support-message${admin?' from-admin':''}`},h('small',{},`${label} · ${time(at)} (VN)`),h('p',{},text));}
         thread.append(message('Khách hàng',ticket.description,ticket.createdAt),...messages.map(m=>message(m.role==='admin'?'HealthMate hỗ trợ':'Khách hàng',m.text,m.createdAt,m.role==='admin')));
         const statusSelect=h('select',{'aria-label':'Trạng thái xử lý',onChange:()=>{statusDirty=true;statusDraftDirty=true;}},...Object.entries(supportStatuses).map(([value,label])=>h('option',{value,selected:value===ticket.status},label)));
@@ -72,17 +73,17 @@ export async function supportPage({host,api,h,button,isCurrent,onDispose,drafts}
           if(busy||!active())return;busy=true;error.textContent='';
           for(const element of host.querySelectorAll('button,textarea,select'))element.disabled=true;
           try{await action();if(active()){if(clearReply)replyDrafts.delete(id);await detail(id);}}
-          catch(e){if(active()){error.textContent=e.message;busy=false;for(const el of host.querySelectorAll('button,textarea,select'))el.disabled=false;}}
+          catch(e){if(active()){error.textContent=userFacingError(e);busy=false;for(const el of host.querySelectorAll('button,textarea,select'))el.disabled=false;}}
         }
         controls.append(button('← Danh sách',()=>discardAnd(()=>load())),h('label',{class:'filter-field'},'Trạng thái xử lý',statusSelect),
           button('Lưu trạng thái',()=>run(()=>api.supportStatus(id,statusSelect.value,entityVersion(confirmedTicket)))),button('Tải lại trao đổi',async()=>{if(!statusDraftDirty||!drafts||await drafts.allow(['page']))await detail(id);}));
-        const summaryText=()=>`${supportTypes[ticket.type]} · Chủ đề: ${supportTopicLabel(ticket.topic)} · ${supportStatuses[ticket.status]} · UID: ${ticket.uid}`;
+        const summaryText=()=>`${supportTypes[ticket.type]} · Chủ đề: ${supportTopicLabel(ticket.topic)} · ${supportStatuses[ticket.status]} · Mã tài khoản: ${ticket.uid}`;
         const summary=h('p',{class:'muted'},summaryText());
         const input=h('textarea',{'aria-label':'Trả lời khách hàng',maxLength:2000,rows:5,placeholder:'Nhập phản hồi cho khách hàng…',onInput:()=>{draft.text=input.value;}});
         input.value=draft.text;input.readOnly=Boolean(draft.messageId);
         const send=button('Gửi phản hồi',()=>{
           try{const text=supportText(input.value);draft.text=text;draft.messageId??=api.newSupportMessageId();input.readOnly=true;
-            run(()=>api.supportReply(id,draft.messageId,text),{clearReply:true});}catch(e){error.textContent=e.message;}
+            run(()=>api.supportReply(id,draft.messageId,text),{clearReply:true});}catch(e){error.textContent=userFacingError(e);}
         },'');
         host.replaceChildren(h('section',{class:'panel'},controls,h('h2',{},ticket.title),summary,thread,error,
           ticket.messageCount>=100?h('p',{class:'notice'},'Đã đủ 100 tin nhắn. Khách hàng cần tạo yêu cầu mới để trao đổi thêm.'):
@@ -96,10 +97,10 @@ export async function supportPage({host,api,h,button,isCurrent,onDispose,drafts}
           if(!busy)error.textContent=statusDirty&&entityVersion(confirmedTicket)!==entityVersion(ticket)?'Cuộc trao đổi đã cập nhật. Kiểm tra trạng thái mới trước khi lưu.':'';
           if(!busy)for(const el of host.querySelectorAll('button,select,textarea'))el.disabled=false;
           if(ticket.messageCount>=100)send.disabled=true;
-        },e=>{if(active()){error.textContent=e.message;send.disabled=true;for(const el of controls.querySelectorAll('button,select'))el.disabled=el.tagName==='SELECT'||!['Tải lại trao đổi','← Danh sách'].includes(el.textContent);}},{isCurrent:active}));
+        },e=>{if(active()){error.textContent=userFacingError(e);send.disabled=true;for(const el of controls.querySelectorAll('button,select'))el.disabled=el.tagName==='SELECT'||!['Tải lại trao đổi','← Danh sách'].includes(el.textContent);}},{isCurrent:active}));
 
-      }catch(e){if(active())host.replaceChildren(h('p',{class:'error'},e.message),button('Tải lại',()=>detail(id)),button('Danh sách',()=>discardAnd(()=>supportPage({host,api,h,button,isCurrent,onDispose,drafts}))));}
+      }catch(e){if(active())host.replaceChildren(errorPanel(h,e),button('Tải lại',()=>detail(id)),button('Danh sách',()=>discardAnd(()=>supportPage({host,api,h,button,isCurrent,onDispose,drafts}))));}
     }
     await load();
-  }catch(e){if(current())host.replaceChildren(h('p',{class:'error'},e.message),button('Tải lại',()=>discardAnd(()=>supportPage({host,api,h,button,isCurrent,onDispose,drafts}))));}
+  }catch(e){if(current())host.replaceChildren(errorPanel(h,e),button('Tải lại',()=>discardAnd(()=>supportPage({host,api,h,button,isCurrent,onDispose,drafts}))));}
 }

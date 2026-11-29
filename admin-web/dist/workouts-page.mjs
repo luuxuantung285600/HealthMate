@@ -7,6 +7,7 @@ import {exerciseGifQueue,exerciseMediaPreview} from './exercise-media-preview.mj
 import {ensureExerciseGifBackground} from './exercise-gif-background.mjs';
 import {exerciseDbBrowser} from './exercisedb-browser.mjs';
 import {exerciseDbDraft,exerciseDbBodyLabel,exerciseDbEquipmentLabel} from './exercisedb-browser-model.mjs';
+import {userFacingError} from './ui-errors.mjs';
 export function workoutsPage({host,api,h,button,isCurrent=()=>true,onDispose,openEditor,field,checkbox,values}){
   let rows=[],ready=false,search='',region='',equipment='',visibility='',stop,previewController,previewHost,previewObserver,sourceBrowser;
   const inlinePreviews=new Set(),loadGif=exerciseGifQueue();
@@ -21,7 +22,7 @@ export function workoutsPage({host,api,h,button,isCurrent=()=>true,onDispose,ope
   const regionInput=filterSelect('Tất cả nhóm cơ',exerciseRegions,value=>region=value),equipmentInput=filterSelect('Tất cả dụng cụ',exerciseEquipment,value=>equipment=value);
   const visibilityInput=filterSelect('Tất cả trạng thái',{active:'Đang hiển thị',archived:'Đã ẩn'},value=>visibility=value);
   const current=()=>isCurrent();
-  const error=e=>{ready=false;status.className='error';status.textContent=e.message;render();};
+  const error=e=>{ready=false;status.className='error';status.textContent=userFacingError(e);render();};
   const selector=(key,label,choices,value)=>h('label',{class:'field'},label,h('select',{name:key},...(!value?[h('option',{value:'',selected:true},'Chọn phân loại phù hợp')]:[]),...Object.entries(choices).map(([v,l])=>h('option',{value:v,selected:v===value},l))));
   function browseSource(){if(!ready||!current())return;sourceBrowser?.dispose();dropPreview();
     sourceBrowser=exerciseDbBrowser({h,button,mediaEnabled,isCurrent:current,existing:()=>rows,onSelect:source=>{
@@ -78,6 +79,6 @@ export function workoutsPage({host,api,h,button,isCurrent=()=>true,onDispose,ope
     ]:[]));
   }
   function load(){if(!current())return;stop?.();ready=false;status.className='loading';status.textContent='Đang xác nhận thư viện trên máy chủ…';render();try{stop=api.watchExerciseLibrary(remote=>{if(!current())return;try{rows=mergeExerciseLibrary(bundledExerciseLibrary,remote);ready=true;status.className='muted';status.textContent='Đã đồng bộ với máy chủ. Thay đổi sẽ đến app đang kết nối.';render();}catch(e){error(e);}},error,{isCurrent:current});}catch(e){error(e);}}
-  host.replaceChildren(h('section',{class:'panel feature-workout'},h('p',{class:'notice exercise-source-note'},mediaEnabled?'GIF ExerciseDB tự tải khi cuộn đến bài tập. Chỉ dùng thử nghiệm phi thương mại; có thể dừng hoặc thử tải lại.': 'GIF ExerciseDB miễn phí chỉ bật ở bản kiểm thử trên máy. Bạn vẫn có thể quản lý đầy đủ bài tập và hướng dẫn tại đây.'),h('p',{class:'muted'},'Thêm và chỉnh sửa sẽ đồng bộ đến app đang kết nối. Xóa là ẩn bài tập có thể khôi phục; nhật ký cũ vẫn được giữ.'),toolbar,status,table));
+  host.replaceChildren(h('section',{class:'panel feature-workout'},toolbar,status,table,h('details',{class:'ui-details'},h('summary',{},'Đồng bộ và ảnh minh họa'),h('p',{class:'muted'},'Thay đổi được đồng bộ đến ứng dụng. Ẩn bài tập vẫn giữ nguyên nhật ký đã ghi.'),h('p',{class:'notice exercise-source-note'},mediaEnabled?'GIF tự tải khi cuộn đến bài tập; có thể dừng hoặc thử tải lại. Chỉ dùng thử nghiệm phi thương mại.':'Ảnh động ExerciseDB chỉ bật ở bản kiểm thử trên máy. Bạn vẫn có thể quản lý bài tập và hướng dẫn tại đây.'))));
   onDispose?.(()=>{stop?.();dropInline();dropPreview();sourceBrowser?.dispose();host.ownerDocument.removeEventListener('visibilitychange',background);});load();
 }

@@ -1,3 +1,4 @@
+import {userFacingError,errorPanel} from './ui-errors.mjs';
 import {demoRevenue,revenueExport,vietnamDateKey,dateBoundary} from './revenue-model.mjs';
 import {downloadReport} from './report-download.mjs';
 import {liveScope,observe} from './live-scope.mjs';
@@ -32,7 +33,7 @@ export async function revenuePage({host,api,h,button,isCurrent,onDispose}) {
       return await observe(detailsScope,api,'watchPage',['demo_premium_transactions',{...range,cursor,isCurrent:active}],result=>{if(!active())return;
       pageNumber=number;if(result.hasMore)cursors[number]=result.cursor;
       const page=demoRevenue(result.rows,[],range);
-      const table=h('table',{},h('thead',{},h('tr',{},...['Giao dịch','UID','Thời điểm (VN)','Mô phỏng (VND)'].map(title=>h('th',{},title)))),
+      const table=h('table',{},h('thead',{},h('tr',{},...['Giao dịch','Mã tài khoản','Thời điểm (VN)','Mô phỏng (VND)'].map(title=>h('th',{},title)))),
         h('tbody',{},...page.transactions.map(row=>h('tr',{},h('td',{},row.id),h('td',{},row.uid),
           h('td',{},new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(row.at))),h('td',{},money(row.amountVnd))))));
       details.replaceChildren(h('section',{class:'panel'},h('h2',{},'Giao dịch demo'),h('p',{class:'muted'},'25 mục mỗi trang, mới nhất trước. Trang này không phải tổng doanh thu của kỳ.'),
@@ -40,8 +41,8 @@ export async function revenuePage({host,api,h,button,isCurrent,onDispose}) {
         h('div',{class:'table-wrap'},table),h('div',{class:'table-foot'},h('span',{},`Trang ${pageNumber} · ${result.rows.length} giao dịch`),h('div',{class:'pagination'},
           h('button',{type:'button',class:'button secondary',disabled:number===1,onClick:()=>load(cursors[number-2],number-1)},'Trước'),
           h('button',{type:'button',class:'button secondary',disabled:!result.hasMore,onClick:()=>load(cursors[number],number+1)},'Sau')))));
-      },e=>details.replaceChildren(h('p',{class:'error',role:'alert'},e.message)),()=>api.listPage('demo_premium_transactions',{...range,cursor,isCurrent:active}));
-    }catch(e){if(current()&&(active()||newRange))details.replaceChildren(h('p',{class:'error',role:'alert'},e.message));}
+      },e=>details.replaceChildren(errorPanel(h,e)),()=>api.listPage('demo_premium_transactions',{...range,cursor,isCurrent:active}));
+    }catch(e){if(current()&&(active()||newRange))details.replaceChildren(errorPanel(h,e));}
   }
   async function summarize(){
     if(!current())return;
@@ -69,14 +70,15 @@ export async function revenuePage({host,api,h,button,isCurrent,onDispose}) {
           onResult:(message,error)=>{exportStatus.textContent=message;exportStatus.className=error?'error':'muted';}});
       });
       summary.replaceChildren(stats,h('section',{class:'panel'},h('h2',{},'Tổng hợp đầy đủ kỳ đã chọn'),h('p',{class:'muted'},`${report.count} giao dịch đã tải đủ. Tự động cập nhật khi máy chủ xác nhận thay đổi trong kỳ.`),exportButton,exportStatus,h('div',{class:'table-wrap'},daily)));
-      },e=>{report=null;summary.replaceChildren(h('p',{class:'error',role:'alert'},e.message));},()=>api.exportRange('demo_premium_transactions',{...range,isCurrent:active}));
-    }catch(e){if(current()&&(active()||!range))summary.replaceChildren(h('p',{class:'error',role:'alert'},e.message));}
+      },e=>{report=null;summary.replaceChildren(errorPanel(h,e));},()=>api.exportRange('demo_premium_transactions',{...range,isCurrent:active}));
+    }catch(e){if(current()&&(active()||!range))summary.replaceChildren(errorPanel(h,e));}
   }
   async function viewRange(){await load(null,1,true);if(api.watchRange&&current())await summarize();}
   host.replaceChildren(h('p',{class:'notice local'},'DEMO · KHÔNG THU TIỀN. Chỉ cộng giao dịch mô phỏng 20.000đ/30 ngày, không phải tiền thực nhận.'),
-    h('section',{class:'panel'},h('div',{class:'toolbar'},h('label',{class:'field'},'Từ ngày',start),h('label',{class:'field'},'Đến ngày',end),
-      button('Xem giao dịch',viewRange),button('Tổng hợp kỳ',summarize),button('Hủy tổng hợp',()=>{stopReport?.();reportTurn++;report=null;summary.replaceChildren(h('p',{class:'muted'},'Đã hủy tổng hợp.'));}),button('Tải lại',()=>revenuePage({host,api,h,button,isCurrent,onDispose}))),
-      h('p',{class:'muted'},'Tổng hợp và Excel tải riêng tối đa 5.000 giao dịch của kỳ. Vượt giới hạn phải chọn khoảng ngày nhỏ hơn; không xuất thiếu âm thầm.')),
+    h('section',{class:'panel'},h('div',{class:'revenue-filters'},h('label',{class:'field'},'Từ ngày',start),h('label',{class:'field'},'Đến ngày',end),button('Xem giao dịch',viewRange)),
+      h('details',{class:'ui-details'},h('summary',{},'Tổng hợp và thông tin dữ liệu'),h('div',{class:'ui-actions'},
+        button('Tổng hợp kỳ',summarize),button('Hủy tổng hợp',()=>{stopReport?.();reportTurn++;report=null;summary.replaceChildren(h('p',{class:'muted'},'Đã hủy tổng hợp.'));}),button('Tải lại',()=>revenuePage({host,api,h,button,isCurrent,onDispose}))),
+      h('p',{class:'muted'},'Tổng hợp và Excel tải đủ tối đa 5.000 giao dịch. Nếu vượt giới hạn, chọn khoảng ngày nhỏ hơn. Ngày theo giờ Việt Nam.'))),
     summary,details);
   await viewRange();
 }

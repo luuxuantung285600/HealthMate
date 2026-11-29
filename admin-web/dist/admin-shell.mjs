@@ -5,12 +5,12 @@ export const adminPages = {
   revenue:['Doanh thu','Doanh thu Premium','Theo dõi giao dịch và báo cáo theo nguồn dữ liệu đã chọn.'],
   user_directory:['Khách hàng','Khách hàng','Quản lý tài khoản đã đồng bộ từ ứng dụng và quyền truy cập.'],
   food_catalog:['Thực phẩm','Danh mục thực phẩm','Quản lý món ăn, nguồn và thông tin dinh dưỡng dùng chung.'],
-  food_assistant:['Quét / tra cứu món','Trợ lý nhập thực phẩm','Tra mã vạch, chụp nhãn hoặc nhận diện món để tạo bản nháp có kiểm tra.'],
-  managed_content:['Buổi tập & Quest','Nội dung vận động và Quest','Biên tập buổi tập, thứ tự động tác, thời gian và gợi ý nhiệm vụ.'],
+  food_assistant:['Quét ảnh & mã vạch','Thêm món từ ảnh hoặc mã vạch','Chọn cách nhập bên dưới, kiểm tra thông tin rồi lưu vào danh mục.'],
+  managed_content:['Buổi tập & nhiệm vụ','Buổi tập và nhiệm vụ','Chỉnh buổi tập, động tác và nhiệm vụ hằng ngày.'],
   workouts:['Bài tập luyện','Thư viện bài tập','Quản lý động tác, hướng dẫn và minh họa đồng bộ với ứng dụng.'],
-  chatbot:['AI Chatbot','AI Chatbot','Theo dõi cấu hình AI đang có trong ứng dụng.'],
+  chatbot:['Trợ lý AI','Trợ lý AI','Xem và điều chỉnh các tính năng AI của ứng dụng.'],
   support:['Hỗ trợ khách hàng','Hỗ trợ khách hàng','Tiếp nhận, phản hồi và theo dõi yêu cầu từ khách hàng.'],
-  app_config:['Cài đặt','Cài đặt ứng dụng','Điều chỉnh cấu hình áp dụng cho bản app hỗ trợ quản trị từ xa.'],
+  app_config:['Cài đặt','Cài đặt ứng dụng','Bật, tắt tính năng và quản lý thông báo bảo trì.'],
   admin_audit:['Nhật ký quản trị','Nhật ký quản trị','Lịch sử thay đổi đã được máy chủ xác nhận.'],
 };
 
@@ -22,7 +22,8 @@ export const pageFeatures = {
 export function adminIcon(name) {
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
   for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'24',height:'24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false','data-icon':name}))svg.setAttribute(key,value);
-  for(const [tag,attributes] of iconNodes[name] ?? iconNodes.overview){
+  const iconName=({food_assistant:'scanner',managed_content:'workouts'})[name]??name;
+  for(const [tag,attributes] of iconNodes[iconName] ?? iconNodes.overview){
     const node=document.createElementNS(ns,tag);
     for(const [key,value] of Object.entries(attributes))node.setAttribute(key,value);
     svg.append(node);
@@ -39,7 +40,7 @@ export function appearanceControl(h) {
 }
 
 export function adminBrand(h) {
-  return h('div',{class:'brand'},h('span',{class:'brand-mark'},adminIcon('heart')),h('div',{class:'brand-name'},'HealthMate',h('small',{},'ADMIN DASHBOARD')));
+  return h('div',{class:'brand'},h('span',{class:'brand-mark'},adminIcon('heart')),h('div',{class:'brand-name'},'HealthMate',h('small',{},'TRANG QUẢN TRỊ')));
 }
 
 export function renderAdminShell({root,h,currentPage,user,onNavigate,onLogout,emulator=false,environmentLabel}) {
@@ -65,13 +66,13 @@ export function renderAdminShell({root,h,currentPage,user,onNavigate,onLogout,em
   const mobile=()=>window.matchMedia?.('(max-width: 900px)').matches??false;
   const toggle=h('button',{type:'button',class:'header-icon',id:'sidebar-toggle','aria-label':'Thu gọn hoặc mở menu','aria-controls':'admin-sidebar','aria-expanded':!mobile()},adminIcon('menu'));
   const scrim=h('button',{type:'button',class:'sidebar-scrim',tabIndex:-1,'aria-label':'Đóng menu'});
-  const identity=h('div',{class:'identity'},h('span',{class:`environment${emulator?'':' cloud'}`},environmentLabel??(emulator?'LOCAL · EMULATOR':'FIREBASE')),
+  const identity=h('div',{class:'identity'},h('span',{class:`environment${emulator?'':' cloud'}`},environmentLabel??(emulator?'DỮ LIỆU THỬ':'TRỰC TUYẾN')),
     h('span',{class:'locale-label'},'VI'),
     appearanceControl(h),
     h('button',{type:'button',class:'header-icon','aria-label':'Mở cài đặt',onClick:()=>onNavigate('app_config')},adminIcon('app_config')),
     name?h('span',{class:'avatar',title:name,'aria-label':name},name[0].toUpperCase()):null);
   const layout=h('div',{class:'layout'},sidebar,scrim,h('div',{class:'workspace'},h('header',{class:'topbar'},
-    h('div',{class:'header-start'},toggle,h('span',{class:'breadcrumb'},'Không gian quản trị',h('span',{},'/'),h('strong',{},adminPages[currentPage][0]))),identity),main));
+    h('div',{class:'header-start'},toggle,h('span',{class:'breadcrumb'},'Quản trị',h('span',{},'/'),h('strong',{},adminPages[currentPage][0]))),identity),main));
   function close(){layout.classList.remove('sidebar-open');toggle.setAttribute('aria-expanded',String(!mobile()&&!layout.classList.contains('sidebar-collapsed')));toggle.focus?.();}
   toggle.addEventListener('click',()=>{
     if(mobile())layout.classList.remove('sidebar-collapsed');

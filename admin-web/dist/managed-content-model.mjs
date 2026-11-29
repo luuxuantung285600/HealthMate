@@ -1,7 +1,7 @@
 import {text,number} from './validation.mjs';
 import {managedDefaults} from './managed-content-defaults.mjs';
 export {managedDefaults};
-export const managedKinds={workout_programs:'Buổi tập theo đồng hồ',workout_movements:'Động tác trong buổi tập',quest_templates:'Nội dung & bước gợi ý Quest'};
+export const managedKinds={workout_programs:'Buổi tập theo đồng hồ',workout_movements:'Động tác trong buổi tập',quest_templates:'Nhiệm vụ hằng ngày'};
 export const movementPoses=['jack','wallSit','wallPush','crunch','squat','lunge','march','plank','bridge','birdDog','sideLeft','sideRight','calfRaise','hinge'];
 export const contentId=id=>{if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(id))throw Error('Mã cần 1–100 chữ/số, gạch ngang hoặc gạch dưới.');return id;};
 const integer=(v,label,min,max)=>{const n=number(v,label,max);if(!Number.isSafeInteger(n)||n<min)throw Error(`${label}: số nguyên từ ${min} đến ${max}.`);return n;};

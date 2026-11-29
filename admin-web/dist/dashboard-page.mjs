@@ -7,6 +7,14 @@ import {verifiedRevenue,formatNanos} from './verified-revenue.mjs';
 const loads = new WeakMap();
 const periods = [['month','Tháng này'], ['today','Hôm nay'], ['week','7 ngày qua'], ['days30','30 ngày qua']];
 const dateLabel = key => key.split('-').reverse().join('/');
+const quickLinks = [
+  ['food_catalog','Danh mục thực phẩm','Quản lý món ăn & vi chất'],
+  ['workouts','Thư viện bài tập','Động tác & hướng dẫn tập'],
+  ['user_directory','Khách hàng','Tài khoản & quyền truy cập'],
+  ['support','Hỗ trợ khách hàng','Yêu cầu & phản hồi mới'],
+  ['managed_content','Buổi tập & nhiệm vụ','Lộ trình & nhiệm vụ ngày'],
+  ['app_config','Cài đặt ứng dụng','Bật/tắt AI & chế độ bảo trì'],
+];
 
 export async function dashboardPage({host, api, h, button, openPage, errorMessage, isCurrent, initialPreset = 'month',initialRevenueMode='production',onDispose}) {
   const revision = (loads.get(host) ?? 0) + 1;
@@ -23,7 +31,8 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
   const operations = h('section',{class:'panel',id:'dashboard-operations'});
   const features = h('section',{class:'panel',id:'dashboard-features'});
   const side = h('div',{class:'dashboard-side'},features,operations);
-  const revenueStatus = h('p',{class:'muted',id:'dashboard-revenue-status','aria-live':'polite'});
+  const revenueStatus = h('p',{class:'muted dashboard-status-note',id:'dashboard-revenue-status','aria-live':'polite'});
+  const modeNotice = h('p',{class:'notice local dashboard-demo'});
   const selector = h('select',{'aria-label':'Kỳ doanh thu',id:'dashboard-period',onChange:() => {preset = selector.value;loadRevenue();}},
     ...periods.map(([value,label]) => h('option',{value},label)));
   selector.value = preset;
@@ -40,16 +49,24 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
       h('div',{class:`stat-number${compact ? ' stat-unavailable' : ''}`},value),h('div',{class:'stat-foot'},foot),
       h('span',{class:'stat-symbol','aria-hidden':'true'},adminIcon(icon)));
   }
+  function quickHub() {
+    return h('div',{class:'dashboard-quick-hub'},
+      h('h3',{class:'dashboard-subhead'},'Lối tắt quản trị'),
+      h('div',{class:'dashboard-quick-grid'},...quickLinks.map(([key,title,desc]) =>
+        h('button',{type:'button',class:'dashboard-quick-card',onClick:() => openPage(key)},
+          h('span',{class:'dashboard-quick-icon','aria-hidden':'true'},adminIcon(key)),
+          h('span',{class:'dashboard-quick-copy'},h('strong',{},title),h('span',{},desc))))));
+  }
   function revenueState(text) {
-    const labels = ['Doanh thu Premium','Giao dịch Premium','Khách mua Premium'].map(label=>`${label} · ${revenueMode==='demo'?'demo':revenueMode==='test'?'thử nghiệm':'Google Play'}`);
+    const labels = ['Doanh thu Premium','Đơn đã thanh toán','Khách mua Premium'];
     revenueCards.forEach((node,i) => stat(node,labels[i],'—',text,{accent:i === 0}));
   }
   function renderAccounts() {
     if (registered) {
       const updated = new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(registered.updatedAt));
-      stat(account,'Tổng tài khoản đăng ký',formatCount(registered.count),`Bản thống kê lúc ${updated} (UTC+7) · ${registered.live?'đồng bộ trực tiếp':'cập nhật thủ công'}`);
+      stat(account,'Tổng tài khoản đăng ký',formatCount(registered.count),`Bản thống kê lúc ${updated} · ${registered.live?'đồng bộ trực tiếp':'cập nhật thủ công'}`);
     } else stat(account,'Tổng tài khoản đăng ký','Chưa có số liệu',syncedCount === null
-      ? 'Cần cập nhật thống kê đầy đủ từ Firebase Authentication.' : `${formatCount(syncedCount)} tài khoản đã đồng bộ từ app`,{compact:true});
+      ? 'Chưa đồng bộ thống kê từ Firebase Auth' : `${formatCount(syncedCount)} tài khoản đã đồng bộ từ app`,{compact:true});
   }
   async function loadRegistered() {
     try {
@@ -58,8 +75,6 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
         renderAccounts();
       },()=>{registered=null;renderAccounts();},()=>api.registeredAccounts());
     } catch {
-      // Old production Rules may not yet expose this aggregate. Never replace
-      // it with the incomplete directory count, or hide the rest of the page.
       if (current()) {registered = null;renderAccounts();}
     }
   }
@@ -77,7 +92,7 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
         h('dl',{class:'dashboard-counts'},...[[1,'Tài khoản đã đồng bộ'],[2,'Tài khoản tạm khóa'],[0,'Món trong danh mục'],[3,'Thao tác quản trị']].map(([i,label]) =>
           h('div',{},h('dt',{},label),h('dd',{},values[i])))),
         h('details',{class:'dashboard-account-help'},h('summary',{},'Cách tính tài khoản'),
-          h('p',{class:'muted dashboard-source'},'Tổng đăng ký lấy từ Firebase Authentication, gồm cả admin, tài khoản chưa xác minh và đã vô hiệu hóa còn tồn tại; không phải số đang online. Thống kê trực tiếp do máy chủ cập nhật sau khi khởi tạo. Bản thủ công cũ có nhãn riêng; chưa có bản thống kê đầy đủ thì hiển thị “Chưa có số liệu”.')),
+          h('p',{class:'muted dashboard-source'},'Tổng đăng ký lấy từ Firebase Authentication (gồm cả admin và tài khoản chưa xác minh). Nếu chưa có bản thống kê đầy đủ thì hiển thị “Chưa có số liệu”.')),
         button('Xem nhật ký quản trị',() => openPage('admin_audit')));
       },error=>{syncedCount=null;renderAccounts();operations.replaceChildren(h('p',{class:'error',role:'alert'},message(error)),button('Thử tải tài khoản',loadAccounts));},()=>api.counts());
     } catch (error) {
@@ -93,16 +108,24 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
     try {
       return await observe(configScope,api,'watchConfig',[],config=>{
       if (!active()) return;
-      features.replaceChildren(h('div',{class:'panel-title'},h('h2',{},'Trạng thái tính năng'),button('Điều chỉnh',() => openPage('app_config'))));
-      for (const [label,key] of [['Quét món bằng AI','foodScannerEnabled'],['AI Chatbot','chatbotEnabled'],['Chế độ bảo trì','maintenanceMode']]) {
+      features.replaceChildren(h('div',{class:'panel-title'},h('h2',{},'Trạng thái hệ thống'),button('Điều chỉnh',() => openPage('app_config'))));
+      for (const [label,key,isMaintenance] of [
+        ['Quét món bằng AI','foodScannerEnabled',false],
+        ['AI Chatbot','chatbotEnabled',false],
+        ['Chế độ bảo trì','maintenanceMode',true],
+      ]) {
         const value = config?.[key], known = typeof value === 'boolean';
-        features.append(h('div',{class:'feature-card'},h('strong',{},label),
-          h('span',{class:`pill${known && value ? '' : ' off'}`},known ? value ? 'Đang bật' : 'Đang tắt' : 'Chưa có cấu hình')));
+        const statusText = isMaintenance
+          ? (known ? (value ? 'Đang bảo trì' : 'Hoạt động bình thường') : 'Mặc định · Tắt')
+          : (known ? (value ? 'Đang bật' : 'Đang tắt') : 'Mặc định · Tắt');
+        const pillClass = isMaintenance
+          ? (known ? (value ? 'pill warn' : 'pill') : 'pill off')
+          : `pill${known && value ? '' : ' off'}`;
+        features.append(h('div',{class:'feature-card'},h('strong',{},label),h('span',{class:pillClass},statusText)));
       }
-      features.append(h('p',{class:'muted dashboard-source'},'Trạng thái theo cấu hình quản trị, áp dụng cho bản app hỗ trợ. Không xác nhận dịch vụ AI đang hoạt động.'));
       },error=>features.replaceChildren(h('p',{class:'error',role:'alert'},message(error)),button('Thử tải cấu hình',loadConfig)),()=>api.config());
     } catch (error) {
-      if (active()) features.replaceChildren(h('h2',{},'Trạng thái tính năng'),h('p',{class:'error',role:'alert'},message(error)),button('Thử tải cấu hình',loadConfig));
+      if (active()) features.replaceChildren(h('h2',{},'Trạng thái hệ thống'),h('p',{class:'error',role:'alert'},message(error)),button('Thử tải cấu hình',loadConfig));
     }
   }
   async function loadRevenue() {
@@ -110,35 +133,58 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
     const revenueScope=liveScope(revenueScopeHost,current,scope.add);stopRevenue=revenueScope.stop;
     const turn = ++revenueTurn, active = () => current() && turn === revenueTurn;
     const range = {...dashboardPeriod(preset),...(revenueMode!=='demo'?{environment:revenueMode}:{})},kind=revenueMode==='demo'?'demo_premium_transactions':'premium_transactions';
-    host.querySelector('.dashboard-demo').textContent=revenueMode==='demo'?'PREMIUM DEMO · KHÔNG THU TIỀN. Chỉ hiển thị số tiền mô phỏng.':revenueMode==='test'?'GOOGLE PLAY THỬ NGHIỆM · KHÔNG CỘNG VÀO TIỀN THẬT.':'GOOGLE PLAY · Số tiền đã xác minh, còn sau hoàn và chưa trừ phí/thuế. Tách riêng từng tiền tệ; không phải tiền ngân hàng nhận.';
-    periodLabel.textContent = `${dateLabel(range.start)} – ${dateLabel(range.end)} · giờ Việt Nam (UTC+7)`;
-    revenueState('Đang tải giao dịch trong kỳ…');
-    revenueStatus.textContent = 'Đang tổng hợp đầy đủ giao dịch trong kỳ…';
-    chart.replaceChildren(h('p',{class:'loading'},'Đang tải biểu đồ doanh thu…'));
+    modeNotice.hidden = revenueMode === 'production';
+    modeNotice.textContent = revenueMode === 'demo'
+      ? 'PREMIUM DEMO · KHÔNG THU TIỀN. Chỉ hiển thị số tiền mô phỏng.'
+      : revenueMode === 'test'
+      ? 'GOOGLE PLAY THỬ NGHIỆM · KHÔNG CỘNG VÀO TIỀN THẬT.'
+      : '';
+    periodLabel.textContent = `${dateLabel(range.start)} – ${dateLabel(range.end)}`;
+    revenueState('Đang tải…');
+    revenueStatus.textContent = 'Đang tổng hợp dữ liệu trong kỳ…';
+    chart.replaceChildren(h('p',{class:'loading'},'Đang tải tổng quan doanh thu…'));
     latest.replaceChildren(h('p',{class:'loading'},'Đang tải giao dịch gần đây…'));
     try {
       return await observe(revenueScope,api,'watchRange',[kind,range],rows=>{
       if (!active()) return;
       if(revenueMode!=='demo'){
         const report=verifiedRevenue(rows,range),amounts=report.currencies.map(g=>formatNanos(g.net,g.currency));
-        stat(revenueCards[0],'Premium · còn sau hoàn',amounts.join(' · ')||'Chưa có giao dịch',`${report.unresolved} đơn chờ đối soát; chưa trừ phí/thuế`,{accent:true});
-        stat(revenueCards[1],'Đơn đã thanh toán',formatCount(report.count),'Không gồm giao dịch đang chờ');
-        stat(revenueCards[2],'Khách mua Premium',formatCount(report.buyers),'Số tài khoản khác nhau trong kỳ');
-        revenueStatus.textContent='Tự động cập nhật từ giao dịch máy chủ đã đối chiếu Google. Chỉ gồm đơn đã đồng bộ; đối chiếu Play Console trước khi chốt sổ.';
-        chart.replaceChildren(h('h2',{},'Doanh thu theo tiền tệ'),...report.currencies.map(g=>h('p',{},`${g.currency}: Khách trả ${formatNanos(g.total,g.currency)} · Hoàn ${formatNanos(g.refunded,g.currency)} · Còn ${formatNanos(g.net,g.currency)}`)),!report.count?h('p',{class:'empty'},'Chưa có giao dịch Google Play trong kỳ này.'):null);
-        latest.replaceChildren(h('div',{class:'panel-title'},h('h2',{},'Giao dịch Google Play gần đây'),button('Xem báo cáo & xuất Excel',()=>openPage('revenue'))),h('div',{class:'table-wrap'},h('table',{},h('thead',{},h('tr',{},...['Đơn Google Play','UID','Còn sau hoàn','Trạng thái'].map(label=>h('th',{},label)))),h('tbody',{},...report.transactions.slice(0,5).map(r=>h('tr',{},h('td',{},r.orderId),h('td',{},r.uid),h('td',{},r.netNanos==null||r.reconciliationPending?'Chờ đối soát':formatNanos(r.netNanos,r.currency)),h('td',{},r.reconciliationPending?'Chờ đối soát':r.status)))))));
+        stat(revenueCards[0],'Doanh thu Premium',amounts.join(' · ')||'0 ₫',report.unresolved ? `${report.unresolved} đơn chờ đối soát` : 'Google Play · còn sau hoàn',{accent:true});
+        stat(revenueCards[1],'Đơn đã thanh toán',formatCount(report.count),'Giao dịch đã xác nhận');
+        stat(revenueCards[2],'Khách mua Premium',formatCount(report.buyers),'Tài khoản mua trong kỳ');
+        revenueStatus.textContent='Đồng bộ từ máy chủ Google Play · chưa trừ phí nền tảng và thuế.';
+        chart.replaceChildren(
+          h('div',{class:'panel-title'},h('h2',{},'Doanh thu theo tiền tệ'),button('Chi tiết doanh thu',() => openPage('revenue'))),
+          report.currencies.length
+            ? h('div',{class:'dashboard-currency-list'},...report.currencies.map(g =>
+                h('div',{class:'dashboard-currency-row'},
+                  h('strong',{},g.currency),
+                  h('span',{},`Thu ${formatNanos(g.total,g.currency)} · Hoàn ${formatNanos(g.refunded,g.currency)}`),
+                  h('span',{class:'dashboard-currency-net'},formatNanos(g.net,g.currency)))))
+            : h('div',{class:'dashboard-empty-box'},
+                h('p',{class:'empty'},'Chưa có giao dịch Google Play trong kỳ này.'),
+                h('p',{class:'muted'},'Khi người dùng đăng ký gói Premium trên ứng dụng, doanh thu theo từng loại tiền tệ sẽ tự động cập nhật tại đây.')),
+          revenueStatus,
+          quickHub());
+        latest.replaceChildren(h('div',{class:'panel-title'},h('h2',{},'Giao dịch Google Play gần đây'),button('Xem báo cáo & xuất Excel',()=>openPage('revenue'))));
+        if (!report.transactions.length) {
+          latest.append(h('p',{class:'empty'},'Chưa có giao dịch nào trong kỳ đã chọn.'));
+        } else {
+          latest.append(h('div',{class:'table-wrap'},h('table',{},h('thead',{},h('tr',{},...['Đơn Google Play','UID','Còn sau hoàn','Trạng thái'].map(label=>h('th',{},label)))),h('tbody',{},...report.transactions.slice(0,5).map(r=>h('tr',{},h('td',{},r.orderId),h('td',{},r.uid),h('td',{},r.netNanos==null||r.reconciliationPending?'Chờ đối soát':formatNanos(r.netNanos,r.currency)),h('td',{},r.reconciliationPending?'Chờ đối soát':r.status)))))));
+        }
         return;
       }
       const report = demoRevenue(rows,[],range);
-      stat(revenueCards[0],'Doanh thu Premium · demo',formatMoney(report.amountVnd),'Tổng giao dịch mô phỏng trong kỳ',{accent:true});
-      stat(revenueCards[1],'Giao dịch Premium · demo',formatCount(report.count),'Giao dịch mô phỏng thành công');
-      stat(revenueCards[2],'Khách mua Premium · demo',formatCount(report.buyers),'Số tài khoản mua khác nhau trong kỳ');
+      stat(revenueCards[0],'Doanh thu Premium · demo',formatMoney(report.amountVnd),'Tổng giao dịch mô phỏng',{accent:true});
+      stat(revenueCards[1],'Đơn đã thanh toán · demo',formatCount(report.count),'Giao dịch mô phỏng thành công');
+      stat(revenueCards[2],'Khách mua Premium · demo',formatCount(report.buyers),'Tài khoản mua trong kỳ');
       const time = new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date());
-      revenueStatus.textContent = `Doanh thu cập nhật lúc ${time} · ${formatCount(report.count)} giao dịch đã tải đủ trong kỳ. Tự động nhận thay đổi từ máy chủ.`;
+      revenueStatus.textContent = `Cập nhật lúc ${time} · ${formatCount(report.count)} giao dịch demo trong kỳ.`;
       chart.replaceChildren(h('div',{class:'panel-title'},h('h2',{},'Doanh thu Premium theo ngày'),h('span',{class:'pill off'},'DEMO')),
         !report.count ? h('p',{class:'chart-empty'},'Chưa có giao dịch Premium demo trong kỳ này.') : null,
         revenueChart(report.days,h,chart.clientWidth ? Math.max(260,Math.min(640,chart.clientWidth - 46)) : 640),
-        h('p',{class:'muted dashboard-source'},'Chỉ cộng giao dịch mô phỏng 20.000 ₫ / 30 ngày. Ngày không có giao dịch được tính là 0.'));
+        revenueStatus,
+        quickHub());
       latest.replaceChildren(h('div',{class:'panel-title'},h('h2',{},'Giao dịch gần đây'),button('Xem báo cáo & xuất Excel',() => openPage('revenue'))));
       if (!report.count) latest.append(h('p',{class:'empty'},'Giao dịch mới sẽ xuất hiện tại đây sau khi người dùng mua gói demo.'));
       else {
@@ -152,16 +198,18 @@ export async function dashboardPage({host, api, h, button, openPage, errorMessag
     } catch (error) {showRevenueError(error);}
     function showRevenueError(error) {
       if (!active()) return;
-      revenueState('Chưa tổng hợp được kỳ này');
+      revenueState('Chưa tải được kỳ này');
       revenueStatus.textContent = 'Chưa có tổng doanh thu được xác nhận cho kỳ này.';
-      chart.replaceChildren(h('h2',{},'Doanh thu Premium'),h('p',{class:'error',role:'alert'},message(error)),button('Thử tải doanh thu',loadRevenue));
+      chart.replaceChildren(h('h2',{},'Doanh thu Premium'),h('p',{class:'error',role:'alert'},message(error)),button('Thử tải doanh thu',loadRevenue),quickHub());
       latest.replaceChildren(h('h2',{},'Giao dịch gần đây'),h('p',{class:'muted'},'Chưa nhận đủ dữ liệu. Chờ kết nối lại hoặc chọn kỳ ngắn hơn.'));
     }
   }
   host.replaceChildren(h('div',{class:'dashboard-toolbar'},
-      h('label',{class:'filter-field'},'Nguồn doanh thu',source),h('label',{class:'filter-field'},'Kỳ doanh thu',selector),periodLabel,button('Tải lại dashboard',() => dashboardPage({host,api,h,button,openPage,errorMessage,isCurrent,initialPreset:preset,initialRevenueMode:revenueMode,onDispose}))),
-    h('p',{class:'notice local dashboard-demo'},'PREMIUM DEMO · KHÔNG THU TIỀN. Doanh thu dưới đây là số tiền mô phỏng, chưa phải doanh thu thực nhận.'),
-    metrics,revenueStatus,h('div',{class:'dashboard-hero-grid'},chart,side),latest);
+      h('label',{class:'filter-field'},'Nguồn',source),h('label',{class:'filter-field'},'Kỳ',selector),periodLabel,button('Tải lại dashboard',() => dashboardPage({host,api,h,button,openPage,errorMessage,isCurrent,initialPreset:preset,initialRevenueMode:revenueMode,onDispose}))),
+    modeNotice,
+    metrics,
+    h('div',{class:'dashboard-hero-grid'},chart,side),
+    latest);
   renderAccounts();
   if(api.watchRange){
     let midnightTimer;

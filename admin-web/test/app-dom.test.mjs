@@ -103,8 +103,8 @@ test('food assistant requires review, opens existing barcode record without savi
   globalThis.fetch=async()=>({ok:true,json:async()=>({status:1,product:{code,product_name:'Nguồn mẫu',nutrition_data_per:'100g',nutriments:{'energy-kcal_100g':100,proteins_100g:1,carbohydrates_100g:20,fat_100g:1}}})});
   try{
     t.document.querySelector('[aria-label="Mã vạch"]').value=code;await t.click(t.button('Tra cứu mã vạch'));
-    const open=t.button('Kiểm tra và mở form món ăn');assert.equal(open.disabled,true);assert.equal(t.api.saves.length,0);
-    const checked=t.document.querySelector('#page-content section:last-child input[type=checkbox]');checked.checked=true;checked.dispatchEvent(new t.window.Event('change'));await t.click(open);
+    const open=t.button('Tiếp tục chỉnh sửa món');assert.equal(open.disabled,true);assert.equal(t.api.saves.length,0);
+    const checked=t.document.querySelector('#page-content .assistant-result input[type=checkbox]');checked.checked=true;checked.dispatchEvent(new t.window.Event('change'));await t.click(open);
     assert.equal(t.document.querySelector('[name=id]').value,record.id);assert.equal(t.document.querySelector('[name=name]').value,record.name);assert.equal(t.api.saves.length,0);
     await t.click(t.document.querySelector('#close-editor'));
     let release;globalThis.fetch=()=>new Promise(resolve=>{release=resolve;});
@@ -163,7 +163,7 @@ test('dashboard distinguishes unavailable registered total from synced accounts;
   await t.click(t.button('Sau'));
   assert.equal(t.document.querySelector('tbody td').textContent,'26');
   const search=t.document.querySelector('#list-search');search.value='com tam';search.dispatchEvent(new t.window.Event('input'));await t.flush();
-  assert.match(t.document.querySelector('#list-status').textContent,/toàn bộ kết quả/);
+  assert.match(t.document.querySelector('#list-status').textContent,/1 món phù hợp · 67 món đã tải/);
   assert.equal(t.document.querySelectorAll('tbody tr').length,1);
   assert.match(t.document.querySelector('tbody').textContent,/Cơm tấm/);
   assert.equal(t.document.querySelector('tbody td').textContent,'1');
@@ -172,9 +172,9 @@ test('dashboard distinguishes unavailable registered total from synced accounts;
 });
 test('archive requires review and reason, failure keeps draft, restore preserves row and source',async()=>{
   const t=await setup();await t.click(t.document.querySelector('[data-page="food_catalog"]'));
-  await t.click(t.button('Xóa khỏi danh mục'));
+  await t.click(t.button('Ẩn'));
   assert.equal(t.api.saves.length,0);
-  assert.match(t.document.querySelector('#editor-title').textContent,/Xóa/);
+  assert.match(t.document.querySelector('#editor-title').textContent,/Ẩn món ăn\?/);
   t.document.querySelector('[name="reason"]').value='QA kiểm tra';
   t.api.failSave=true;await t.submit();
   assert.match(t.document.querySelector('#editor-error').textContent,/Lỗi nguồn/);
@@ -308,7 +308,7 @@ test('canceling a pending range export closes it and late rows never create a do
   t.api.exportRange=(_kind,{isCurrent})=>{receivedCurrent=isCurrent;return new Promise(resolve=>release=resolve);};
   let downloads=0;const original=URL.createObjectURL;URL.createObjectURL=()=>{downloads++;return'blob:qa';};
   try{
-    await t.click(t.button('Xuất Excel theo khoảng mã'));
+    await t.click(t.button('Xuất Excel'));
     t.document.querySelector('#editor-form').dispatchEvent(new t.window.Event('submit',{cancelable:true}));await t.flush();
     assert.equal(t.document.querySelector('#cancel-editor').disabled,false);
     await t.click(t.document.querySelector('#cancel-editor'));
@@ -322,7 +322,7 @@ test('revoked role while range export is pending discards all late private rows'
   let release; t.api.exportRange=()=>new Promise(resolve=>release=resolve);
   let downloads=0;const original=URL.createObjectURL;URL.createObjectURL=()=>{downloads++;return'blob:qa';};
   try{
-    await t.click(t.button('Xuất Excel theo khoảng mã'));
+    await t.click(t.button('Xuất Excel'));
     t.document.querySelector('#editor-form').dispatchEvent(new t.window.Event('submit',{cancelable:true}));await t.flush();
     t.api.roleData(false);await t.flush();release([{id:'private',email:'private@example.com'}]);await t.flush();
     assert.equal(downloads,0);assert.doesNotMatch(t.document.body.textContent,/private@example/);
@@ -335,7 +335,7 @@ test('Excel applies captured filters across the full range and records report co
   search.dispatchEvent(new t.window.Event('input'));await t.flush();
   let downloaded;const original=URL.createObjectURL;URL.createObjectURL=blob=>{downloaded=blob;return 'blob:filtered';};
   try{
-    await t.click(t.button('Xuất Excel theo khoảng mã'));
+    await t.click(t.button('Xuất Excel'));
     t.document.querySelector('[name="idFrom"]').value='qa-';
     t.document.querySelector('[name="idTo"]').value='qa-zzzz';
     await t.submit();
@@ -353,7 +353,7 @@ test('empty filtered export stays reviewable with no download',async()=>{
   const search=t.document.querySelector('#list-search');search.value='khong ton tai';search.dispatchEvent(new t.window.Event('input'));await t.flush();
   let downloads=0;const original=URL.createObjectURL;URL.createObjectURL=()=>{downloads++;return 'blob:unexpected';};
   try{
-    await t.click(t.button('Xuất Excel theo khoảng mã'));await t.submit();
+    await t.click(t.button('Xuất Excel'));await t.submit();
     assert.equal(downloads,0);assert.ok(t.document.querySelector('#editor[open]'));
     assert.match(t.document.querySelector('#editor-error').textContent,/Không có dữ liệu phù hợp/);
   }finally{URL.createObjectURL=original;}
@@ -519,7 +519,7 @@ test('dashboard pending results cannot reappear after logout, role revocation or
 test('dark sidebar keeps requested order, active page and existing data routes',async() => {
   const t=await setup();
   const labels=[...t.document.querySelectorAll('nav [data-page] .nav-label')].map(node=>node.textContent);
-  assert.deepEqual(labels.slice(0,8),['Tổng quan','Doanh thu','Khách hàng','Thực phẩm','Quét / tra cứu món','Bài tập luyện','Buổi tập & Quest','AI Chatbot']);
+  assert.deepEqual(labels.slice(0,8),['Tổng quan','Doanh thu','Khách hàng','Thực phẩm','Quét ảnh & mã vạch','Bài tập luyện','Buổi tập & nhiệm vụ','Trợ lý AI']);
   assert.equal(t.document.querySelector('nav [aria-current="page"]').dataset.page,'overview');
   await t.click(t.document.querySelector('[data-page="user_directory"]'));
   assert.equal(t.document.querySelector('nav [aria-current="page"]').dataset.page,'user_directory');
@@ -616,7 +616,7 @@ test('live dashboard receives Auth, operational counts, config and receipts with
   assert.ok(t.api.liveListeners.get('range').every(row=>!row.active));
   t.api.emit('foods',[{...t.api.rows[0],name:'Tên mới trực tiếp',isActive:false}]);
   assert.match(t.document.querySelector('tbody').textContent,/Tên mới trực tiếp/);
-  assert.match(t.document.querySelector('tbody').textContent,/Đã xóa khỏi danh mục/);
+  assert.match(t.document.querySelector('tbody').textContent,/Đã ẩn/);
   t.api.emit('foods',Error('Mất kết nối máy chủ'),true);
   assert.equal(t.document.querySelector('tbody'),null);
   t.api.emit('foods',[]);
@@ -658,8 +658,8 @@ test('server lookup finds a food outside the visible page and clearing restores 
   t.document.querySelector('#lookup-field').value='name';t.document.querySelector('#lookup-value').value='Cơm tấm';
   t.document.querySelector('.server-lookup').dispatchEvent(new t.window.Event('submit',{cancelable:true}));await t.flush();
   assert.equal(t.document.querySelectorAll('tbody tr').length,1);assert.match(t.document.querySelector('tbody').textContent,/Cơm tấm/);
-  assert.equal(t.api.lastRange.lookupValue,'Cơm tấm');assert.match(t.document.querySelector('#range-status').textContent,/phân biệt hoa và dấu/);
-  await t.click(t.button('Xóa tra cứu'));assert.equal(t.document.querySelectorAll('tbody tr').length,25);
+  assert.equal(t.api.lastRange.lookupValue,'Cơm tấm');assert.match(t.document.querySelector('#range-status').textContent,/đúng chữ hoa và dấu/);
+  await t.click(t.button('Bỏ lọc'));assert.equal(t.document.querySelectorAll('tbody tr').length,25);
 });
 
 test('deep links survive authentication, support browser navigation and reject unknown routes',async()=>{
@@ -704,7 +704,7 @@ test('audit offers Vietnam day filtering and date-based export',async()=>{
   const t=await setup({hash:'#/admin_audit'});t.document.querySelector('#audit-start').value='2026-11-01';t.document.querySelector('#audit-end').value='2026-11-07';
   await t.click(t.button('Lọc theo ngày'));assert.equal(t.api.lastRange.start,'2026-11-01');assert.equal(t.api.lastRange.end,'2026-11-07');
   assert.match(t.document.querySelector('#list-status').textContent,/mới nhất lên đầu/);
-  await t.click(t.button('Xuất Excel theo ngày'));assert.equal(t.document.querySelector('[name="start"]').value,'2026-11-01');assert.equal(t.document.querySelector('[name="idFrom"]'),null);
+  await t.click(t.button('Xuất Excel'));assert.equal(t.document.querySelector('[name="start"]').value,'2026-11-01');assert.equal(t.document.querySelector('[name="idFrom"]'),null);
 });
 
 test('workouts show 60 bundled exercises with accent-insensitive lookup and realtime status',async()=>{
@@ -751,7 +751,7 @@ test('support reply drafts guard navigation and thread retry stays available aft
 
 test('logout failure is visible and does not discard the current admin session',async()=>{
   const t=await setup({hash:'#/food_catalog'});t.api.logout=async()=>{throw Error('Synthetic logout failure');};
-  await t.click(t.document.querySelector('.sidebar-logout'));assert.match(t.document.querySelector('#notification').textContent,/Synthetic logout failure/);
+  await t.click(t.document.querySelector('.sidebar-logout'));assert.match(t.document.querySelector('#notification').textContent,/Thao tác chưa hoàn tất\. Hãy thử lại\./);
   assert.ok(t.document.querySelector('#list-search'));
 });
 
@@ -847,7 +847,7 @@ test('food groups filter all pages, compose with status, reset pagination and re
   await choose(select,'fruits');
   assert.equal(t.document.querySelector('tbody td').textContent,'1');
   assert.match(t.document.querySelector('.table-foot').textContent,/Trang 1\/2/);
-  assert.match(t.document.querySelector('#list-status').textContent,/34 món khớp bộ lọc \/ 67/);
+  assert.match(t.document.querySelector('#list-status').textContent,/34 món phù hợp · 67 món đã tải/);
   await choose(t.document.querySelector('#status-filter'),'archived');
   assert.equal(t.document.querySelectorAll('tbody tr').length,0);
   const changed={...t.api.rows[56],name:'Táo vừa cập nhật',isActive:false};

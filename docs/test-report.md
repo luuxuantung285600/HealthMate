@@ -1,5 +1,22 @@
 # Giai đoạn 10 — Báo cáo kiểm thử và rà soát MVP
 
+## Kiểm tra trước khi đưa thay đổi admin lên GitHub
+
+- Đích: origin/codex/nutrition; fetch xác nhận không có phân kỳ trước commit. Phạm vi gồm giao diện admin, kiểm thử và báo cáo hiện có, không thêm tính năng.
+- `npm --prefix admin-web test`: 201/201 qua, exit 0, 12,3 giây; `npm --prefix admin-web run check`: qua. Logs: build/github-upload-admin-{tests,check}.log.
+- `node tool/audit_source_secrets.cjs`: quét 1.021 text file nguồn, không có phát hiện theo mẫu của công cụ. Không đưa build logs, ảnh kiểm thử, credential hoặc node_modules vào commit.
+- Ghi chú rà soát dashboard: khi chưa có cấu hình runtime, nhãn “Mặc định · Tắt” chưa phản ánh đúng mặc định Flutter; CSS mới có --ink/--panel chưa định nghĩa. Chưa sửa các vấn đề này trong lượt chỉ đồng bộ Git; kết quả test không có nghĩa mọi trạng thái giao diện đều đúng.
+
+## 29/11/2026 — Kiểm chứng giao diện quản trị gọn và bản online
+
+- Phạm vi: UX web admin hiện có và index đang chặn truy vấn doanh thu. Không thay mã Flutter, schema, Rules hoặc công thức doanh thu/dinh dưỡng.
+- `npm --prefix admin-web test`: **201/201 qua**, 0 skip, exit 0, 12,5 giây. Log build/admin-usability-tests.log. Bao gồm bảo vệ tài khoản, CRUD có lý do/phiên bản, draft guard, kết quả đến muộn, tìm/lọc/phân trang, ảnh và nguồn dinh dưỡng, thu tiền thật/tách sandbox, hỗ trợ, xuất Excel và thông báo lỗi an toàn.
+- `npm --prefix admin-web run check`, `run check:billing`, `run check:exercises`: exit 0; log build/admin-usability-check.log. `git diff --check`: qua. Không chạy lại Flutter vì không có thay đổi Dart trong tác vụ này.
+- `HEALTHMATE_UI_QA_OUTPUT=build/admin-usability-qa node admin-web/test/browser-identity.cjs`: exit 0. Chrome headless độc lập tải module thật với API fixture, **11 trang × 2 theme × 4 độ rộng = 88 lượt kiểm tra**; không lỗi JavaScript/tràn ngang. Kiểm tra theme qua tải lại, sidebar/focus, bộ lọc/phân trang, editor thêm/sửa ảnh, kích thước ô tìm 44–64 px và các nút/select toolbar 48–64 px. Bổ sung kiểm tra file picker tiếng Việt và nút chính scanner; 4 trạng thái missing-index không lộ URL Firebase. Ảnh sáng/tối gồm danh mục, assistant, doanh thu, hỗ trợ và editor trong build/admin-usability-qa/; fixture không ghi production.
+- Xác minh backend bằng Firebase Admin REST: chỉ tạo composite index premium_transactions(environment ASC, occurredAt DESC, __name__ DESC), COLLECTION, resource CICAgJj7z4EK. GET xác nhận **READY**. Read-only runQuery có environment=production, khoảng tháng 11 theo giờ Việt Nam, order occurredAt DESC/__name__ DESC, limit 1, projection __name__: **HTTP 200**, documentCount 0. Không lưu nội dung/tên document; evidence build/admin-usability-index/{ready-status,query-verification}.json. Chưa kiểm tra bảng có giao dịch thật bằng tài khoản admin trên trình duyệt.
+- Phát hành Hosting **c86247a8a0a26906** lên healthmate-admin-vn.web.app thành công. 12 asset mới/sửa, 939 file khác giữ nguyên. Config.js production và cấu hình Hosting (gồm CSP/header) không đổi; manifest toàn bộ và nội dung công khai 12 file được kiểm lại bằng SHA-256. Evidence build/admin-usability-release/released.json và verified-1795968640612.json. Đã tiếp tục an toàn trên cùng version sau một lần mạng ngắt khi upload.
+- Giới hạn: bộ kiểm giao diện dùng dữ liệu kiểm thử; chưa gửi ảnh tới Gemini, chưa tạo giao dịch thu tiền hay phản hồi khách hàng thật. Chỉ mục meal_logs khác trong source không được triển khai trong tác vụ này. Các phát hiện audit khác xử lý riêng, không bị che bởi kết quả UI.
+
 ## 28/11/2026 — Kiểm tra trước khi đồng bộ GitHub
 
 - Theo yêu cầu đưa code hiện tại lên luuxuantung285600/HealthMate, nhánh đang làm việc codex/nutrition. Bao gồm thay đổi app/admin, ảnh và catalog, nội dung quản trị, calo luyện tập/bước chân cùng các test; không bổ sung tính năng trong lượt đồng bộ.
@@ -4886,3 +4903,28 @@ thật từ widget renderer, dữ liệu fixture kiểm thử, đã chụp lại
   chỉ đề xuất nghiệm thu khi người dùng yêu cầu, không tự chuyển giai đoạn.
 
 Bằng chứng: build/android-device-run-20261119/verification.json (ignored).
+
+## 29/11/2026 — Rà soát toàn backend/frontend, không sửa source
+
+- **Giai đoạn/phạm vi:** kiểm tra hiện trạng theo yêu cầu rà soát, nhánh
+  codex/nutrition tại ef40cbc77b1043e6327f373d37ddd07303d76cf7; fetch xác nhận
+  bằng origin. Không triển khai bản sửa, không deploy/ghi production.
+- **Kết quả:** 9 vấn đề có bằng chứng (1 P1, 8 P2): Gemini trực tiếp bỏ quota;
+  màn thêm món chèn lại món bị admin ẩn; retry ghi trùng; mất ngày đang chọn;
+  scanner non-food/thiếu kcal thành 0; barcode tự xác nhận g; báo cáo trống
+  thành số0; overflow chi tiết barcode320px; timeout gallery không được bắt.
+- **Kiểm tra thật:** analyze sạch; APK debug build thành công; admin196/196,
+  chat-api49/49, functions29/29, Rules emulator189/189, tools74/74 qua.
+  4 widget probe qua để tái hiện các lỗi; Dart probe timeout xác nhận hành vi.
+- **Full Flutter không đạt:** trước khi dừng worker bị treo có1.188 qua,
+  261 failure trong45file,1skip. workout_ux_test.dart fail assertion rồi treo
+  cleanup; dừng riêng worker đã xác minh, còn9test+teardown không hoàn tất.
+  Không coi mỗi test đỏ là một lỗi sản phẩm độc lập, không sửa test để làm xanh.
+- **File thay đổi:** chỉ tài liệu audit/implementation-progress/test-report;
+  probe/log/ảnh tại build/audit-20261129/ được Git bỏ qua.
+- **Giới hạn:** chưa nghiệm thu browser/Android/AI/Play thật hoặc kiểm hash
+  deployment production; chưa chạy regression SDK Flutter trên emulator.
+- **Đề xuất tiếp theo:** ưu tiên quota AI và lỗi ghi dữ liệu, sau đó UI và
+  đồng bộ test. Chỉ đề xuất, chưa thực hiện.
+
+Chi tiết file/dòng, cách tái hiện và log: [audit-2026-11-29.md](audit-2026-11-29.md).

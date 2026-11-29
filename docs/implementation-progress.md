@@ -1,5 +1,19 @@
 # Tiến độ HealthMate
 
+## 29/11/2026 — Bảo trì web admin: giao diện gọn và dễ hiểu
+
+- Phạm vi theo yêu cầu: sắp xếp lại giao diện quản trị hiện có, tập trung các trang thực phẩm, quét ảnh/mã vạch, doanh thu và hỗ trợ; không triển khai giai đoạn sản phẩm mới.
+- Dùng chung kích thước ô nhập/nút, khoảng cách và bố cục responsive. Danh mục có một ô tìm chính; tìm mã chính xác và hướng dẫn dài chuyển vào mục mở rộng. Đổi “UID”, “Quest”, “snapshot” trong các thao tác chính thành tiếng Việt dễ hiểu; thao tác ẩn món được gọi đúng là “Ẩn”.
+- Quét món có hai lựa chọn rõ ràng: mã vạch và ảnh; nút chọn ảnh bằng tiếng Việt, mã nội bộ và quy đổi ml/g chỉ mở khi cần. Giữ đồng ý gửi ảnh AI, xác nhận nguồn và bước chỉnh sửa trước khi lưu. Biểu mẫu món chia phần thông tin/ảnh/dinh dưỡng/nguồn; chỉ số phụ và khẩu phần thu gọn.
+- Doanh thu/hỗ trợ gom bộ lọc, tác vụ phụ và thông tin đối soát. Lỗi SDK không còn hiện URL tạo index/payload thô; thông báo validation tiếng Việt vẫn được giữ. Buổi tập/nhiệm vụ và cài đặt cũng dùng bố cục chung, giảm giải thích trên màn hình chính.
+- File chính: admin-web/dist/{app.mjs,admin-shell.mjs,index.html,usability.css,ui-errors.mjs,food-assistant-page.mjs,play-revenue-page.mjs,revenue-page.mjs,support-page.mjs,managed-content-page.mjs,managed-content-model.mjs,workouts-page.mjs}; các test DOM/assistant/error/browser liên quan.
+- Kiểm chứng: admin **201/201**; syntax check, check:billing, check:exercises và diff-check qua. Browser thật chạy **88 lượt trang** (11 trang × sáng/tối × 1440/1024/390/320), không lỗi JavaScript/tràn ngang; kiểm tra bộ lọc, editor, theme, focus và kích thước ô tìm/nút. Thêm 4 ảnh trạng thái lỗi index, không lộ URL. Ảnh dùng fixture kiểm thử, không ghi dữ liệu production.
+- Backend chặn trực tiếp trang doanh thu: source có index nhưng production thiếu. Đã tạo duy nhất premium_transactions(environment ASC, occurredAt DESC, __name__ DESC), scope COLLECTION; trạng thái **READY**. Truy vấn đúng shape production theo tháng Việt Nam trả **HTTP 200**, 0 document. Không thay Rules/dữ liệu/index khác hoặc billing.
+- Đã xuất bản https://healthmate-admin-vn.web.app, Hosting version **c86247a8a0a26906** lúc 23:09:55 ngày 29/11/2026 (giờ Việt Nam). Chỉ thay 12 asset quản trị, giữ 939 file khác và cấu hình Hosting/config.js đang chạy. Đọc lại toàn bộ manifest, config và hash 12 asset từ URL công khai đều khớp. Một lần upload bị ngắt kết nối đã được tiếp tục trên cùng version sau kiểm tra trạng thái; không phát hành bản thiếu file.
+- Bằng chứng: build/admin-usability-{tests,check,browser}.log; build/admin-usability-qa/; build/admin-usability-index/{ready-status,query-verification}.json; build/admin-usability-release/{review,released,verified-1795968640612}.json.
+- Cần người dùng làm: tải lại web để nhận giao diện mới. Chưa nghiệm thu phân tích ảnh AI với nhà cung cấp hoặc giao dịch thu tiền thật trong lượt sửa giao diện này. Các lỗi ngoài phạm vi ở báo cáo audit vẫn được giữ nguyên để xử lý riêng.
+- Đề xuất tiếp: nghiệm thu thao tác quản trị bằng tài khoản thực; chưa thực hiện giai đoạn khác.
+
 ## 28/11/2026 — Chuẩn bị đồng bộ code lên GitHub
 
 - Đích: luuxuantung285600/HealthMate, nhánh hiện tại codex/nutrition; gom các thay đổi app/admin/catalog và calo đã có trong workspace theo yêu cầu người dùng, không triển khai tính năng/giai đoạn mới.
@@ -5448,3 +5462,28 @@ Bằng chứng: build/android-device-run-20261119/verification.json (ignored).
   nhánh codex/nutrition khi người dùng yêu cầu. Chưa cài thiết bị thật;
   không tự chuyển sang sửa các chức năng ngoài phạm vi.
 - Chi tiết và nguồn: [Bổ sung vi chất](micronutrients-2026-11-29.md).
+
+## 29/11/2026 — Rà soát toàn backend/frontend, không sửa source
+
+- **Giai đoạn/phạm vi:** kiểm tra hiện trạng theo yêu cầu rà soát, nhánh
+  codex/nutrition tại ef40cbc77b1043e6327f373d37ddd07303d76cf7; fetch xác nhận
+  bằng origin. Không triển khai bản sửa, không deploy/ghi production.
+- **Kết quả:** 9 vấn đề có bằng chứng (1 P1, 8 P2): Gemini trực tiếp bỏ quota;
+  màn thêm món chèn lại món bị admin ẩn; retry ghi trùng; mất ngày đang chọn;
+  scanner non-food/thiếu kcal thành 0; barcode tự xác nhận g; báo cáo trống
+  thành số0; overflow chi tiết barcode320px; timeout gallery không được bắt.
+- **Kiểm tra thật:** analyze sạch; APK debug build thành công; admin196/196,
+  chat-api49/49, functions29/29, Rules emulator189/189, tools74/74 qua.
+  4 widget probe qua để tái hiện các lỗi; Dart probe timeout xác nhận hành vi.
+- **Full Flutter không đạt:** trước khi dừng worker bị treo có1.188 qua,
+  261 failure trong45file,1skip. workout_ux_test.dart fail assertion rồi treo
+  cleanup; dừng riêng worker đã xác minh, còn9test+teardown không hoàn tất.
+  Không coi mỗi test đỏ là một lỗi sản phẩm độc lập, không sửa test để làm xanh.
+- **File thay đổi:** chỉ tài liệu audit/implementation-progress/test-report;
+  probe/log/ảnh tại build/audit-20261129/ được Git bỏ qua.
+- **Giới hạn:** chưa nghiệm thu browser/Android/AI/Play thật hoặc kiểm hash
+  deployment production; chưa chạy regression SDK Flutter trên emulator.
+- **Đề xuất tiếp theo:** ưu tiên quota AI và lỗi ghi dữ liệu, sau đó UI và
+  đồng bộ test. Chỉ đề xuất, chưa thực hiện.
+
+Chi tiết file/dòng, cách tái hiện và log: [audit-2026-11-29.md](audit-2026-11-29.md).

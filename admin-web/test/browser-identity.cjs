@@ -20,7 +20,10 @@ export async function connect(){let auth;return {
   role(_uid,callback){callback(true);return()=>{};},async logout(){auth(null);},
   async counts(){return[0,0,0,0];},async registeredAccounts(){return null;},
   async config(){return{chatbotEnabled:true,foodScannerEnabled:true,maintenanceMode:false};},
-  async listPage(){return{rows:[],cursor:null,hasMore:false};},async exportRange(){return[];},
+  async listPage(collection){if(new URL(location.href).searchParams.has('missing-index')&&['demo_premium_transactions','premium_transactions'].includes(collection))throw Object.assign(Error('The query requires an index. Create it at https://console.firebase.google.com/project/demo-healthmate-ui/firestore/indexes?create_composite=qa'),{code:'failed-precondition'});return{rows:[],cursor:null,hasMore:false};},async exportRange(){return[];},
+  async foodById(id){return qaFoods.find(food=>food.id===id)??null;},
+  async analyzeFoodImage(){throw Error('Phân tích AI không được gọi trong kiểm thử giao diện.');},
+  watchManaged(_kind,next){const timer=setTimeout(()=>next([]),0);return()=>clearTimeout(timer);},
   watchFoodCatalog(_range,next){const timer=setTimeout(()=>next(qaFoods),0);return()=>clearTimeout(timer);},
   watchExerciseLibrary(next){const timer=setTimeout(()=>next([]),0);return()=>clearTimeout(timer);},
   async save(){throw Error('Không cho ghi dữ liệu trong QA giao diện.');}
@@ -81,7 +84,7 @@ let chrome,socket;
     await cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<760});
     await load();await choose(mode);
     await evaluate(`Promise.all([400,500,600,700].map(weight=>document.fonts.load(weight+' 16px "Public Sans"')))`);
-    for(const page of ['overview','revenue','user_directory','food_catalog','workouts','chatbot','support','admin_audit','app_config']){
+    for(const page of ['overview','revenue','user_directory','food_catalog','food_assistant','workouts','managed_content','chatbot','support','admin_audit','app_config']){
       await navigate(page);
       const state=await evaluate(`(()=>{const surface=getComputedStyle(document.querySelector('.panel,.stat')??document.body);return {
         overflow:document.documentElement.scrollWidth>innerWidth,canvas:getComputedStyle(document.body).backgroundColor,
@@ -91,11 +94,15 @@ let chrome,socket;
         actionSize:[...document.querySelectorAll('.header-icon')].map(n=>{const r=n.getBoundingClientRect();return[r.width,r.height];})};})()`);
       if(state.overflow||state.badText||state.icons!==11||(!state.font.includes('Public Sans')||!state.fontLoaded)||state.canvas!==(mode==='dark'?'rgb(0, 0, 0)':'rgb(255, 255, 255)')||state.actionSize.some(r=>r.some(n=>n<44)))throw Error(JSON.stringify({mode,width,page,...state}));
       if(page==='workouts'){
-        if(!await evaluate("document.querySelectorAll('.exercise-table tbody tr').length===50&&!document.querySelector('.nav-soon')&&!document.querySelector('.exercise-media')"))throw Error('workout library or production GIF gate');
+        if(!await evaluate("document.querySelectorAll('.exercise-table tbody tr').length===60&&!document.querySelector('.nav-soon')&&!document.querySelector('.exercise-media')"))throw Error('workout library or production GIF gate');
         const neutral=await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()");
         if(neutral!==(mode==='dark'?'#f1f1f1':'#202020'))throw Error('primary is not neutral');
       }
-      if((width===1440||width===390)&&['overview','food_catalog','chatbot','workouts'].includes(page))await capture(`${page}-${mode}-${width}`);
+      if(page==='food_assistant'){
+        const picker=await evaluate("(()=>{const input=document.querySelector('#assistant-image'),r=input.getBoundingClientRect();return{hidden:r.width<=1&&r.height<=1,label:document.querySelector('.assistant-file button')?.textContent,filename:document.querySelector('.assistant-file span')?.textContent,primary:[...document.querySelectorAll('#page-content button')].filter(n=>['Tra cứu mã vạch','Phân tích ảnh bằng AI'].includes(n.textContent)).every(n=>!n.classList.contains('secondary'))};})()");
+        if(!picker.hidden||picker.label!=='Chọn ảnh / chụp ảnh'||picker.filename!=='Chưa chọn ảnh'||!picker.primary)throw Error('Vietnamese image picker: '+JSON.stringify(picker));
+      }
+      if((width===1440||width===390)&&['overview','revenue','support','food_assistant','food_catalog','managed_content','chatbot','workouts'].includes(page))await capture(`${page}-${mode}-${width}`);
     }
     if(width<900){
       await evaluate("document.querySelector('#sidebar-toggle').click()");await until("document.activeElement?.dataset.page==='overview'");
@@ -114,6 +121,8 @@ let chrome,socket;
     }
     await navigate('food_catalog');
     await until("document.querySelectorAll('#rows-host tbody tr').length===25||document.querySelectorAll('tbody tr').length===25");
+    const filterSizes=await evaluate("[...document.querySelectorAll('.toolbar #list-search,.toolbar select,.toolbar button')].filter(n=>n.getClientRects().length).map(n=>({label:n.id||n.getAttribute('aria-label')||n.textContent.trim(),tag:n.tagName,height:n.getBoundingClientRect().height}))");
+    for(const control of filterSizes){const minimum=control.label==='list-search'?44:48;if(control.height<minimum||control.height>64)throw Error('catalog control size: '+JSON.stringify({mode,width,...control}));}
     const setFoodFilter=async(id,value)=>evaluate(`(()=>{const n=document.querySelector(${JSON.stringify('#'+id)});n.value=${JSON.stringify(value)};n.dispatchEvent(new Event('${id==='list-search'?'input':'change'}',{bubbles:true}));})()`);
     const foodState=()=>evaluate("({names:[...document.querySelectorAll('tbody tr')].map(n=>n.textContent),page:document.querySelector('.table-foot')?.textContent})");
     const groupOptions=await evaluate("[...document.querySelector('#browse-group-filter').options].map(n=>[n.value,n.textContent])");
@@ -144,8 +153,9 @@ let chrome,socket;
     if(width===1440||width===390)await capture(`food-direct-photo-editor-${mode}-${width}`);
     await evaluate("document.querySelector('#cancel-editor').click()");
     await evaluate("[...document.querySelectorAll('button')].find(n=>n.textContent==='Thêm món ăn').click()");await until("Boolean(document.querySelector('#editor[open]'))");
-    const dialog=await evaluate("(()=>{const n=document.querySelector('#editor'),r=n.getBoundingClientRect();return{left:r.left,right:r.right,overflow:n.scrollWidth>n.clientWidth,bg:getComputedStyle(n).backgroundColor};})()");
-    if(dialog.left<0||dialog.right>width||dialog.overflow||dialog.bg!==(mode==='dark'?'rgb(18, 18, 18)':'rgb(246, 246, 246)'))throw Error('dialog: '+JSON.stringify({mode,width,...dialog}));
+    const dialog=await evaluate("(()=>{const n=document.querySelector('#editor'),r=n.getBoundingClientRect(),reference=document.createElement('div');reference.style.background='var(--surface)';document.body.append(reference);const expected=getComputedStyle(reference).backgroundColor;reference.remove();return{left:r.left,right:r.right,overflow:n.scrollWidth>n.clientWidth,bg:getComputedStyle(n).backgroundColor,expected};})()");
+    if(dialog.left<0||dialog.right>width||dialog.overflow||dialog.bg!==dialog.expected)throw Error('dialog: '+JSON.stringify({mode,width,...dialog}));
+    if(width===1440)await capture(`food-editor-grouped-${mode}-${width}`);
     await evaluate(`(()=>{
       document.querySelector('[name=id]').value='vn-pho-bo';document.querySelector('[name=name]').value='Phở bò';
       [...document.querySelectorAll('button')].find(n=>n.textContent==='Xem trước ảnh').click();
@@ -164,15 +174,22 @@ let chrome,socket;
     await evaluate("document.querySelector('#cancel-editor').click();document.querySelector('.sidebar-logout').click()");await until("Boolean(document.querySelector('#login-email'))");
     if(await evaluate("document.documentElement.scrollWidth>innerWidth||document.querySelector('[data-admin-theme]').value!==window.HealthMateAppearance.getPreference()"))throw Error('login theme/layout');
     if(width===1440)await capture('login-'+mode);
-    results.push({mode,width,pages:9,overflow:false,dialog:true,login:true,drawer:width<900?'passed':'desktop',foodGroupOptions:10,foodRows:65,globalFoodSearch:true,combinedFoodFilters:true,directPhotoEditor:true,productionWrites:0});
+    results.push({mode,width,pages:11,overflow:false,dialog:true,login:true,drawer:width<900?'passed':'desktop',foodGroupOptions:10,foodRows:65,globalFoodSearch:true,combinedFoodFilters:true,directPhotoEditor:true,productionWrites:0});
     await load();
+  }
+  for(const mode of ['light','dark'])for(const width of [1440,390]){
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<760});
+    await load(false,url+'?missing-index=1');await choose(mode);await navigate('revenue');
+    await until("document.querySelector('#page-content .error')?.textContent.includes('Dữ liệu chưa sẵn sàng')");
+    if(await evaluate("document.documentElement.scrollWidth>innerWidth||[...document.querySelectorAll('#page-content > :not(details)')].some(n=>n.textContent.includes('https://console.firebase.google.com'))"))throw Error('missing-index error layout or technical text');
+    await capture(`revenue-missing-index-${mode}-${width}`);
   }
   if(errors.length)throw Error('browser exceptions: '+JSON.stringify(errors));
   fs.writeFileSync(path.join(output,'browser-results.json'),JSON.stringify(results,null,2));
   if(process.env.HEALTHMATE_QA_REAL_GIFS==='1'){
     await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await load(false,url+'?exercise-media=1');await choose('dark');await navigate('workouts');
-    if(await evaluate("document.querySelectorAll('.exercise-media').length")!==50)throw Error('Missing inline GIF previews');
+    if(await evaluate("document.querySelectorAll('.exercise-media').length")!==60)throw Error('Missing inline GIF previews');
     try{
       await until("[...document.querySelectorAll('.exercise-media img')].some(n=>n.naturalWidth>0)",400);
       await until("[...document.querySelectorAll('.exercise-media')].some(n=>n.querySelector('img')?.complete&&n.querySelector('button').textContent==='Dừng GIF')",400);
@@ -189,5 +206,5 @@ let chrome,socket;
     if(await evaluate("document.querySelector('.exercise-media img')!==null"))throw Error('Media leaked after navigation');
     fs.writeFileSync(path.join(output,'real-gif-results.json'),JSON.stringify({...gifState,productionReads:0,productionWrites:0,fixtureAdapter:true},null,2));
   }
-  console.log(JSON.stringify({cases:results.length,pages:results.length*9,preferenceReload:true,errors:0,productionWrites:0,results},null,2));
+  console.log(JSON.stringify({cases:results.length,pages:results.length*11,preferenceReload:true,errors:0,productionWrites:0,results},null,2));
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome?.kill();server.close();});

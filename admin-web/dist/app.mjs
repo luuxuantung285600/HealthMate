@@ -14,6 +14,7 @@ import {createDraftGuard,routePage} from './draft-guard.mjs';
 import {workoutsPage} from './workouts-page.mjs';
 import {foodAssistantPage} from './food-assistant-page.mjs';
 import {managedContentPage} from './managed-content-page.mjs';
+import {userFacingError} from './ui-errors.mjs';
 const pageCleanups = new Set();
 function registerCleanup(stop){pageCleanups.add(stop);}
 function disposePage(){for(const stop of pageCleanups)stop();pageCleanups.clear();}
@@ -44,10 +45,10 @@ function errorMessage(error) {
   const code = error?.code ?? '';
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return 'Bạn đã hủy đăng nhập Google. Có thể thử lại khi sẵn sàng.';
   if (code === 'auth/popup-blocked') return 'Trình duyệt đang chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên cho HealthMate rồi thử lại.';
-  if (code.includes('permission-denied')) return 'Không có quyền thực hiện. Kiểm tra vai trò admin, tài khoản được bảo vệ và Rules đã cấu hình.';
-  if (code.startsWith('auth/')) return 'Không đăng nhập được. Kiểm tra email, mật khẩu và kết nối Firebase.';
+  if (code.includes('permission-denied')) return 'Bạn chưa có quyền thực hiện thao tác này. Hãy kiểm tra tài khoản quản trị.';
+  if (code.startsWith('auth/')) return 'Không đăng nhập được. Kiểm tra email, mật khẩu và kết nối mạng.';
   if (/unavailable|deadline|network/.test(code)) return 'Chưa kết nối được máy chủ. Dữ liệu chưa được xác nhận; hãy thử lại.';
-  return error?.message ?? 'Thao tác chưa hoàn tất. Hãy thử lại.';
+  return userFacingError(error,'Thao tác chưa hoàn tất. Hãy thử lại.');
 }
 function notify(message, bad = false) {
   const el = document.querySelector('#notification');
@@ -126,8 +127,8 @@ async function openPage(key,{force=false,history='push'}={}) {
   const main = shell(), info = pages[key];
   document.title=`${info[0]} · HealthMate Admin`;
   if(history!=='none'&&window.history&&window.location?.hash!==`#/${key}`)window.history[history==='replace'?'replaceState':'pushState'](null,'',`#/${key}`);
-  main.append(h('div',{class:`page-head feature-${pageFeatures[key]}`},h('div',{class:'page-identity'},h('span',{class:'page-symbol'},adminIcon(key)),h('div',{},h('p',{class:'page-kicker'},`QUẢN TRỊ / ${info[0].toUpperCase()}`),h('h1',{},info[1]),h('p',{class:'muted'},info[2]))),key === 'food_catalog' ? button('Thêm món ăn',() => editFood(), '') : null));
-  if (api.emulator) main.append(h('p',{class:'notice local'},'Bạn đang thao tác trên dữ liệu kiểm thử local. Các thay đổi không tác động ứng dụng production.'));
+  main.append(h('div',{class:`page-head feature-${pageFeatures[key]}`},h('div',{class:'page-identity'},h('span',{class:'page-symbol'},adminIcon(key)),h('div',{},h('h1',{},info[1]),h('p',{class:'muted'},info[2]))),key === 'food_catalog' ? button('Thêm món ăn',() => editFood(), '') : null));
+  if (api.emulator) main.append(h('p',{class:'notice local'},'Môi trường thử nghiệm · Dữ liệu ở đây không phải dữ liệu thật của ứng dụng.'));
   const content = h('div',{id:'page-content'}); main.append(content);
   if (key === 'overview') return overview(content);
   const pageToken=pageGeneration;
@@ -148,28 +149,28 @@ async function openPage(key,{force=false,history='push'}={}) {
     return revenuePage({host:content,api,h,button,onDispose:registerCleanup,isCurrent:() => safeCurrent(g) && pageGeneration === p});
   }
   const foodList=key==='food_catalog';
-  const toolbar = h('div',{class:'toolbar'},h('input',{class:'search',type:'search',id:'list-search',placeholder:foodList?'Tìm món trong toàn bộ kết quả…':'Tìm trong trang đang xem…','aria-label':foodList?'Tìm món trong toàn bộ kết quả':'Tìm trong trang đang xem',maxLength:200,onInput:event => { filter=event.target.value;if(foodList)pageNumber=1;renderRows(); }}));
+  const toolbar = h('div',{class:'toolbar list-toolbar'},h('label',{class:'field'},foodList?'Tìm món ăn':'Tìm trong trang',h('input',{class:'search',type:'search',id:'list-search',placeholder:foodList?'Nhập tên món ăn…':'Nhập từ khóa…','aria-label':foodList?'Tìm món trong toàn bộ kết quả':'Tìm trong trang đang xem',maxLength:200,onInput:event => { filter=event.target.value;if(foodList)pageNumber=1;renderRows(); }})));
   function select(id,label,values,change) {
     return h('label',{class:'filter-field'},label,h('select',{id,'aria-label':label,onChange:event=>{change(event.target.value);if(foodList)pageNumber=1;renderRows();}},...values.map(([value,title])=>h('option',{value},title))));
   }
   if(key==='food_catalog') {
     toolbar.append(select('browse-group-filter','Nhóm thực phẩm',foodBrowseGroups.map(({id,label})=>[id,label]),v=>browseGroupFilter=v),
-      select('status-filter','Trạng thái',[['','Tất cả trạng thái'],['active','Đang hiển thị'],['archived','Đã xóa khỏi danh mục']],v=>statusFilter=v));
+      select('status-filter','Trạng thái',[['','Tất cả trạng thái'],['active','Đang hiển thị'],['archived','Đã ẩn']],v=>statusFilter=v));
   } else if(key==='user_directory') {
     toolbar.append(select('status-filter','Trạng thái',[['','Tất cả trạng thái'],['active','Hoạt động'],['suspended','Tạm khóa']],v=>statusFilter=v),
       select('role-filter','Vai trò',[['','Tất cả vai trò'],['admin','Admin'],['user','Người dùng']],v=>roleFilter=v));
   } else toolbar.append(select('category-filter','Đối tượng',[['','Tất cả đối tượng'],['food_catalog','Danh mục món ăn'],['exercise_library','Thư viện bài tập'],['account_controls','Tài khoản'],['app_config','Cấu hình']],v=>categoryFilter=v));
-  toolbar.append(button('Tải lại',() => loadPage({reset:true})),h('button',{type:'button',class:'button secondary',id:'export-list',disabled:true,onClick:exportList},key==='admin_audit'?'Xuất Excel theo ngày':'Xuất Excel theo khoảng mã'));
-  const lookupMode=h('select',{id:'lookup-field','aria-label':'Tra cứu trên toàn danh sách'},h('option',{value:'id'},'Mã chính xác'),...(key==='user_directory'?[h('option',{value:'email'},'Email chính xác')]:key==='food_catalog'?[h('option',{value:'name'},'Đầu tên món')]:[]));
-  const lookupValue=h('input',{id:'lookup-value',class:'search',maxLength:1500,'aria-label':'Giá trị tra cứu',placeholder:key==='user_directory'?'Nhập UID hoặc email đầy đủ…':'Nhập mã hoặc đầu tên món…'});
-  const rangeStatus=h('p',{class:'muted',id:'range-status','aria-live':'polite'},key==='admin_audit'?'Mới nhất lên đầu. Thời gian hiển thị theo Việt Nam.':'Tra cứu máy chủ trên toàn danh sách. Đầu tên món phân biệt chữ hoa và dấu.');
+  toolbar.append(h('div',{class:'list-actions'},button('Tải lại',() => loadPage({reset:true})),h('button',{type:'button',class:'button secondary',id:'export-list',disabled:true,onClick:exportList},'Xuất Excel')));
+  const lookupMode=h('select',{id:'lookup-field','aria-label':'Cách tìm chính xác'},h('option',{value:'id'},'Theo mã'),...(key==='user_directory'?[h('option',{value:'email'},'Theo email')]:key==='food_catalog'?[h('option',{value:'name'},'Theo phần đầu tên')]:[]));
+  const lookupValue=h('input',{id:'lookup-value',class:'search',maxLength:1500,'aria-label':'Giá trị tra cứu',placeholder:key==='user_directory'?'Nhập mã tài khoản hoặc email đầy đủ…':'Nhập mã hoặc phần đầu tên món…'});
+  const rangeStatus=h('p',{class:'muted',id:'range-status','aria-live':'polite'},key==='admin_audit'?'Mới nhất lên đầu · Giờ Việt Nam.':'Tìm theo tên cần đúng chữ hoa và dấu.');
   const apply=range=>{try{pageScope(key,range);serverRange=range;filter='';categoryFilter='';statusFilter='';roleFilter='';browseGroupFilter='all';document.querySelector('#list-search').value='';for(const id of ['category-filter','status-filter','role-filter','browse-group-filter']){const select=document.querySelector('#'+id);if(select)select.value=id==='browse-group-filter'?'all':'';}loadPage({reset:true});}catch(e){notify(errorMessage(e),true);}};
-  const lookup=h('form',{class:'toolbar server-lookup',onSubmit:e=>{e.preventDefault();apply({lookupField:lookupMode.value,lookupValue:lookupValue.value});}},h('label',{class:'filter-field'},'Tra cứu máy chủ',lookupMode),lookupValue,h('button',{type:'submit',class:'button secondary'},'Tra cứu'),button('Xóa tra cứu',()=>{lookupValue.value='';apply({});}));
+  const lookup=h('form',{class:'server-lookup',onSubmit:e=>{e.preventDefault();apply({lookupField:lookupMode.value,lookupValue:lookupValue.value});}},h('label',{class:'filter-field'},'Cách tìm',lookupMode),h('label',{class:'field'},'Mã hoặc tên cần tìm',lookupValue),h('button',{type:'submit',class:'button secondary'},'Tìm chính xác'),button('Bỏ lọc',()=>{lookupValue.value='';apply({});}));
   if(key==='admin_audit'){
     const today=vietnamDateKey(new Date()),start=h('input',{id:'audit-start',type:'date',value:today,'aria-label':'Từ ngày (VN)'}),end=h('input',{id:'audit-end',type:'date',value:today,'aria-label':'Đến ngày (VN)'});
     lookup.append(h('label',{class:'filter-field'},'Từ ngày (VN)',start),h('label',{class:'filter-field'},'Đến ngày (VN)',end),button('Lọc theo ngày',()=>apply({start:start.value,end:end.value})));
   }
-  content.append(h('section',{class:'panel'},lookup,rangeStatus,toolbar,h('p',{class:'muted',id:'list-status','aria-live':'polite'},'Chưa tải dữ liệu.')),h('div',{id:'data-content'}));
+  content.append(h('section',{class:'panel'},toolbar,h('details',{class:'ui-details'},h('summary',{},key==='admin_audit'?'Tìm theo mã hoặc ngày':'Tìm chính xác theo mã'+(key==='user_directory'?' hoặc email':'')),lookup,rangeStatus),h('div',{class:'list-summary'},h('p',{class:'muted',id:'list-status','aria-live':'polite'},'Đang tải danh sách…'))),h('div',{id:'data-content'}));
   await loadPage();
 }
 async function overview(content) {
@@ -242,8 +243,8 @@ async function loadFoodCatalog({reset=false}={}) {
     if(!Array.isArray(loaded)||loaded.length>5000)throw Error('Chưa tải được đầy đủ danh mục trong giới hạn 5.000 món. Hãy thu hẹp tra cứu.');
     rows=loaded;rowsReady=true;
     document.querySelector('#range-status').textContent=serverRange.lookupField?
-      `Tra cứu máy chủ theo ${serverRange.lookupField==='name'?'đầu tên món (phân biệt hoa và dấu)':'mã chính xác'}. Bộ lọc áp dụng trên toàn bộ kết quả tra cứu.`:
-      'Danh mục thực phẩm trên Firebase · Nhóm lọc giống app · Thay đổi được đồng bộ trực tiếp.';
+      `Đang tìm theo ${serverRange.lookupField==='name'?'phần đầu tên (đúng chữ hoa và dấu)':'mã món'}. Chọn Bỏ lọc để xem lại toàn bộ danh mục.`:
+      'Danh mục tự cập nhật khi có thay đổi. Bộ lọc áp dụng cho toàn bộ món đã tải.';
     document.querySelector('#export-list').disabled=false;
     renderRows();
   },failed,()=>collectAdminRows(cursor=>api.listPage('food_catalog',{...serverRange,cursor,isCurrent}),{isCurrent}));
@@ -255,16 +256,16 @@ function renderRows() {
   const page=foodList?paginateRows(filtered,pageNumber):{rows:filtered,offset:(pageNumber-1)*25};
   if(foodList){
     pageNumber=page.page;
-    document.querySelector('#list-status').textContent=`${filtered.length} món khớp bộ lọc / ${rows.length} món trong toàn bộ kết quả. Tìm kiếm, nhóm và trạng thái áp dụng trước phân trang. Đồng bộ trực tiếp.`;
+    document.querySelector('#list-status').textContent=`${filtered.length} món phù hợp · ${rows.length} món đã tải`;
   }
   const table = h('table'), labels = currentPage === 'food_catalog' ? ['STT','MÓN ĂN / NGUỒN','NHÓM','KCAL / 100 G','TRẠNG THÁI','THAO TÁC'] : currentPage === 'user_directory' ? ['STT','TÀI KHOẢN','VAI TRÒ','TRẠNG THÁI','CẬP NHẬT','THAO TÁC'] : ['STT','THỜI GIAN','ĐỐI TƯỢNG / THAO TÁC','NGƯỜI THỰC HIỆN','LÝ DO'];
   table.append(h('thead',{},h('tr',{},...labels.map(label => h('th',{},label)))));
   const body = h('tbody'); table.append(body);
   for (const [index,row] of page.rows.entries()) {
     const stt=h('td',{class:'number'},String(page.offset+index+1));
-    if (currentPage === 'food_catalog') body.append(h('tr',{},stt,h('td',{},h('div',{class:'food-cell'},foodPhotoPreview(h,row,{compact:true}),h('div',{},h('strong',{},row.name),h('small',{},row.sourceLabel),row.isEstimated?pill('Ước tính','off'):null))),h('td',{},row.category),h('td',{class:'number'},String(row.kcalPer100g??'—')),h('td',{},pill(row.isActive===false?'Đã xóa khỏi danh mục':'Đang hiển thị',row.isActive===false?'off':'')),h('td',{class:'row-actions'},h('button',{class:'small-button',onClick:()=>viewFood(row)},adminIcon('info'),'Chi tiết'),h('button',{class:'small-button',onClick:() => editFood(row)},adminIcon('edit'),'Sửa'),h('button',{class:'small-button',onClick:()=>editFood(row,{photoFocus:true})},adminIcon('scanner'),'Sửa ảnh'),h('button',{class:'small-button',onClick:()=>archiveFood(row)},adminIcon(row.isActive===false?'refresh':'delete'),row.isActive===false?'Khôi phục':'Xóa khỏi danh mục'))));
+    if (currentPage === 'food_catalog') body.append(h('tr',{},stt,h('td',{},h('div',{class:'food-cell'},foodPhotoPreview(h,row,{compact:true}),h('div',{},h('strong',{},row.name),h('small',{},row.sourceLabel),row.isEstimated?pill('Ước tính','off'):null))),h('td',{},row.category),h('td',{class:'number'},String(row.kcalPer100g??'—')),h('td',{},pill(row.isActive===false?'Đã ẩn':'Đang hiển thị',row.isActive===false?'off':'')),h('td',{class:'row-actions'},h('button',{class:'small-button',onClick:()=>viewFood(row)},adminIcon('info'),'Chi tiết'),h('button',{class:'small-button',onClick:() => editFood(row)},adminIcon('edit'),'Sửa'),h('button',{class:'small-button',onClick:()=>editFood(row,{photoFocus:true})},adminIcon('scanner'),'Sửa ảnh'),h('button',{class:'small-button',onClick:()=>archiveFood(row)},adminIcon(row.isActive===false?'refresh':'delete'),row.isActive===false?'Khôi phục':'Ẩn'))));
     else if (currentPage === 'user_directory') body.append(h('tr',{},stt,h('td',{},h('strong',{},row.displayName||'Chưa đặt tên'),h('small',{},row.email),h('small',{},row.id)),h('td',{},pill(row.adminRole?.enabled?'Admin':'Người dùng',row.adminRole?.enabled?'':'off')),h('td',{},pill(row.control?.status === 'suspended'?'Tạm khóa':'Hoạt động',row.control?.status === 'suspended'?'suspended':'')),h('td',{},date(row.updatedAt)),h('td',{class:'row-actions'},h('button',{class:'small-button',onClick:()=>viewAccount(row)},'Chi tiết'),!canControlAccount(row,user.uid)?h('small',{},row.id===user.uid?'Tài khoản hiện tại':'Tài khoản được bảo vệ'):h('button',{class:'small-button',onClick:() => editAccount(row)},row.control?.status==='suspended'?'Mở truy cập':'Khóa truy cập'))));
-    else body.append(h('tr',{},stt,h('td',{class:'number'},date(row.at)),h('td',{},h('strong',{},`${row.entityType} / ${row.entityId}`),h('small',{},(row.changedFields??[]).join(', '))),h('td',{},h('code',{},row.actorUid)),h('td',{},row.reason)));
+    else body.append(h('tr',{},stt,h('td',{class:'number'},date(row.at)),h('td',{},h('strong',{},({food_catalog:'Món ăn',exercise_library:'Bài tập',account_controls:'Quyền tài khoản',app_config:'Cài đặt',workout_sessions:'Buổi tập',quest_templates:'Nhiệm vụ'})[row.entityType]??'Nội dung quản trị'),h('small',{},row.entityId),h('details',{class:'ui-details'},h('summary',{},'Thông tin thay đổi'),h('small',{},(row.changedFields??[]).join(', ')))),h('td',{},h('code',{},row.actorUid)),h('td',{},row.reason)));
   }
   const panel = h('section',{class:'panel'},h('div',{class:'table-wrap'},table));
   if (!filtered.length) panel.append(h('p',{class:'empty'},rows.length?(foodList?'Không có món phù hợp. Hãy đổi từ khóa, nhóm hoặc trạng thái.':'Không có kết quả trong trang này. Đổi bộ lọc hoặc chuyển trang.'):pageNumber>1?'Đã hết dữ liệu trong lần tải này.':'Chưa có dữ liệu từ máy chủ.'));
@@ -359,14 +360,14 @@ function viewFood(row){openEditor('Chi tiết món ăn',[
   h('p',{},`Cập nhật: ${date(row.updatedAt)}`),
 ]);}
 function viewAccount(row){openEditor('Chi tiết tài khoản',[
-  h('h3',{},row.displayName||'Chưa đặt tên'),h('p',{},row.email),h('p',{},`UID: ${row.id}`),
+  h('h3',{},row.displayName||'Chưa đặt tên'),h('p',{},row.email),h('p',{},`Mã tài khoản: ${row.id}`),
   h('p',{},`Vai trò: ${row.adminRole?.enabled?'Admin':'Người dùng'}${row.adminRole?' · được bảo vệ khỏi khóa trên web':''}`),
   h('p',{},`Trạng thái truy cập: ${row.control?.status==='suspended'?'Tạm khóa':'Hoạt động'}`),
   h('p',{},`Lý do gần nhất: ${row.control?.reason||'—'}`),
-  h('p',{class:'notice'},'Đây là danh bạ tài khoản đồng bộ từ HealthMate; không phải toàn bộ Firebase Authentication. Admin không được xem nhật ký sức khỏe, đổi mật khẩu hoặc xóa tài khoản Auth tại đây.'),
+  h('p',{class:'notice'},'Danh sách tài khoản đã đồng bộ từ ứng dụng. Nhật ký sức khỏe và mật khẩu của khách hàng được giữ riêng tư.'),
 ]);}
-function archiveFood(row){if(showRestorePhotoGuard(row,{openEditor,h,button,editFood}))return;const restore=row.isActive===false;openEditor(restore?'Khôi phục món ăn?':'Xóa món khỏi danh mục?',[
-  h('h3',{},row.name),h('p',{class:'notice'},restore?'Món sẽ hiển thị lại trong danh mục của app sau khi đồng bộ.':'Món được ẩn khỏi danh mục đang dùng. Snapshot bữa ăn cũ và thông tin nguồn vẫn được giữ; có thể khôi phục sau.'),
+function archiveFood(row){if(showRestorePhotoGuard(row,{openEditor,h,button,editFood}))return;const restore=row.isActive===false;openEditor(restore?'Khôi phục món ăn?':'Ẩn món ăn?',[
+  h('h3',{},row.name),h('p',{class:'notice'},restore?'Món sẽ hiển thị lại trong danh mục sau khi đồng bộ.':'Món sẽ được ẩn khỏi danh mục. Nhật ký bữa ăn đã ghi vẫn được giữ nguyên. Bạn có thể khôi phục món sau.'),
 ],async form=>api.save('food_catalog',row.id,{isActive:restore},text(values(form).reason,'Lý do',200),version(row)));}
 function editFoodPhoto(row) {
   openEditor('Chỉnh sửa ảnh món ăn',[
@@ -386,30 +387,31 @@ function editFood(row=null,{photoFocus=false,draft=null}={}) {
   const showSalt=()=>{const value=sodium.querySelector('input').value.trim();const n=Number(value.replace(',','.'));salt.textContent=value!==''&&Number.isFinite(n)&&n>=0&&n<=100000?`Muối quy đổi: ${(n*2.5/1000).toLocaleString('vi-VN',{maximumFractionDigits:3})} g / 100 g`:'Muối quy đổi: chưa có dữ liệu';};
   sodium.querySelector('input').addEventListener('input',showSalt);showSalt();
   openEditor(row?'Chỉnh sửa món ăn':'Thêm món ăn',[
-    field('id','Mã món',row?.id??draft?.id??'',{readonly:Boolean(row),hint:'Chữ thường, số và dấu gạch ngang. Mã không đổi sau khi tạo.'}),
-    field('name','Tên món',data.name),
-    foodPhotoEditor(h,field,data),
-    h('div',{class:'field-row'},field('category','Nhóm món',data.category),field('alternateNames','Tên tương đương',(data.alternateNames??[]).join('\n'),{type:'textarea',max:808,optional:true,hint:'Mỗi tên một dòng, tối đa 8 tên.'})),
-    h('p',{class:'notice'},'Mọi giá trị dinh dưỡng bên dưới tính trên 100 g. Để trống chất xơ khi chưa có dữ liệu; không tự thay bằng 0.'),
-    h('div',{class:'field-row nutrients'},...['kcalPer100g','proteinGPer100g','carbsGPer100g','fatGPer100g','fiberGPer100g'].map((key,i)=>field(key,['Năng lượng (kcal)','Đạm (g)','Carbohydrate (g)','Chất béo (g)','Chất xơ (g)'][i],data[key],{type:'number',optional:key==='fiberGPer100g'}))),
-    h('div',{class:'field-row'},field('sugarGPer100g','Đường tổng (g/100 g)',extras.sugar,{type:'number',optional:true}),sodium),
-    salt,h('p',{class:'muted'},'Để trống khi nguồn không có đường, natri hoặc chất xơ; chỉ nhập 0 khi nguồn xác nhận bằng 0. Muối quy đổi từ natri, không chỉ là lượng muối thêm.'),
-    h('details',{},h('summary',{},'Vi chất và thành phần (chỉ nhập khi có nguồn)'),
-      ...nutrientDefinitions.filter(n=>!['sugar','sodium'].includes(n.key)).map(n=>field(`extra-${n.key}`,`${n.label} (${n.unit}) / 100 g`,extras[n.key],{type:'number',optional:true})),
+    h('fieldset',{class:'editor-section'},h('legend',{},'Thông tin món ăn'),
+      h('div',{class:'field-row'},field('name','Tên món',data.name),field('category','Nhóm món',data.category)),
+      field('id','Mã món',row?.id??draft?.id??'',{readonly:Boolean(row),hint:'Chữ thường, số và dấu gạch ngang. Mã không đổi sau khi tạo.'})),
+    h('fieldset',{class:'editor-section'},h('legend',{},'Ảnh món ăn'),foodPhotoEditor(h,field,data)),
+    h('fieldset',{class:'editor-section'},h('legend',{},'Dinh dưỡng trên 100 g'),
+      h('p',{class:'muted'},'Để trống chỉ số chưa có trong nguồn. Chỉ nhập 0 khi nguồn xác nhận bằng 0.'),
+      h('div',{class:'field-row nutrients'},...['kcalPer100g','proteinGPer100g','carbsGPer100g','fatGPer100g','fiberGPer100g'].map((key,i)=>field(key,['Năng lượng (kcal)','Đạm (g)','Tinh bột / carb (g)','Chất béo (g)','Chất xơ (g)'][i],data[key],{type:'number',optional:key==='fiberGPer100g'}))),
+      h('div',{class:'field-row'},field('sugarGPer100g','Đường tổng (g)',extras.sugar,{type:'number',optional:true}),sodium),salt),
+    h('details',{class:'editor-details'},h('summary',{},'Vi chất và thành phần (tùy chọn)'),
+      h('div',{class:'field-row nutrients'},...nutrientDefinitions.filter(n=>!['sugar','sodium'].includes(n.key)).map(n=>field(`extra-${n.key}`,`${n.label} (${n.unit}) / 100 g`,extras[n.key],{type:'number',optional:true}))),
+      field('alternateNames','Tên gọi khác',(data.alternateNames??[]).join('\n'),{type:'textarea',max:808,optional:true,hint:'Mỗi tên một dòng, tối đa 8 tên.'}),
       field('barcode','Mã vạch',data.barcode,{optional:true,max:14}),
       h('label',{class:'field'},'Phân loại theo thành phần đã kiểm chứng',h('select',{name:'dietaryClass'},...Object.entries({preserve:'Giữ theo dữ liệu nguồn',unknown:'Chưa rõ',vegan:'Thuần thực vật',vegetarian:'Chay có trứng/sữa',nonVegetarian:'Có thành phần động vật'}).map(([value,label])=>h('option',{value,selected:value===(data.dietaryClass??'preserve')},label)))),
       field('ingredientNames','Thành phần: mỗi dòng một mục',(data.ingredientNames??[]).join('\n'),{type:'textarea',max:6059,optional:true}),checkbox('ingredientsKnown','Đã đối chiếu danh sách thành phần',data.ingredientsKnown===true)),
     ...(data.nutritionEvidence?[h('details',{},h('summary',{},'Nguồn và căn cứ dinh dưỡng'),h('p',{},data.nutritionEvidence.basis),h('p',{},data.nutritionEvidence.note))]:[]),
-    field('sourceLabel','Tên nguồn dinh dưỡng',data.sourceLabel,{max:160}),field('sourceUrl','Đường dẫn nguồn dinh dưỡng (HTTPS)',data.sourceUrl,{max:500,hint:'Link trang cung cấp số liệu dinh dưỡng. Để đổi ảnh, dùng phần ảnh món ăn phía trên.'}),
-    h('div',{class:'field-row'},field('servingLabel','Tên khẩu phần',data.servingLabel,{max:60,optional:true}),field('servingGrams','Gram / khẩu phần',data.servingGrams,{type:'number',optional:true})),
-    checkbox('isEstimated','Dữ liệu ước tính',data.isEstimated!==false),checkbox('isActive','Hiển thị trong danh mục app',data.isActive!==false,'Ẩn món không xóa hoặc thay đổi snapshot trong nhật ký đã ghi.')
+    h('fieldset',{class:'editor-section'},h('legend',{},'Nguồn số liệu'),field('sourceLabel','Tên nguồn dinh dưỡng',data.sourceLabel,{max:160}),field('sourceUrl','Link nguồn số liệu',data.sourceUrl,{max:500,hint:'Đường dẫn HTTPS đến trang cung cấp số liệu dinh dưỡng.'})),
+    h('details',{class:'editor-details'},h('summary',{},'Khẩu phần tham khảo (tùy chọn)'),h('div',{class:'field-row'},field('servingLabel','Tên khẩu phần',data.servingLabel,{max:60,optional:true}),field('servingGrams','Gram trong mỗi khẩu phần',data.servingGrams,{type:'number',optional:true}))),
+    checkbox('isEstimated','Dữ liệu ước tính',data.isEstimated!==false),checkbox('isActive','Hiển thị trong danh mục',data.isActive!==false,'Ẩn món vẫn giữ nguyên nhật ký bữa ăn đã ghi.')
   ],async form => { const input=values(form),id=validFoodId(input.id),payload=foodPayload(input,data),reason=text(input.reason,'Lý do',200); await validateEditorPhoto(form); await api.save('food_catalog',id,payload,reason,version(row)); });
 }
 function editAccount(row) {
   const suspended=row.control?.status !== 'suspended';
   openEditor(suspended?'Tạm khóa truy cập':'Mở lại truy cập',[
-    h('p',{},`${row.displayName||'Tài khoản'} · ${row.email}`),h('p',{class:'notice'},suspended?'Tài khoản sẽ bị chặn truy cập dữ liệu HealthMate qua Firestore Rules. Không xóa nhật ký hoặc vô hiệu hóa Firebase Auth.':'Khôi phục quyền truy cập HealthMate. Dữ liệu cá nhân được giữ nguyên.'),
-    field('uid','UID',row.id,{readonly:true,max:128})
+    h('p',{},`${row.displayName||'Tài khoản'} · ${row.email}`),h('p',{class:'notice'},suspended?'Tài khoản sẽ bị chặn truy cập dữ liệu HealthMate. Dữ liệu đã lưu vẫn được giữ nguyên.':'Khôi phục quyền truy cập HealthMate. Dữ liệu cá nhân được giữ nguyên.'),
+    field('uid','Mã tài khoản',row.id,{readonly:true,max:128})
   ],async form => { const reason=text(values(form).reason,'Lý do',200); await api.save('account_controls',row.id,{status:suspended?'suspended':'active',reason},reason,version(row.control)); });
 }
 async function configPage(content) {
@@ -428,15 +430,15 @@ async function configPage(content) {
       try { const payload=configPayload(values(form)); openEditor('Xác nhận thay đổi cấu hình',[h('p',{class:'notice'},'Thay đổi sẽ áp dụng cho các bản HealthMate bật quản trị từ xa. Kiểm tra các lựa chọn trước khi lưu.'),h('p',{},`Chatbot: ${payload.chatbotEnabled?'bật':'tắt'} · Quét món: ${payload.foodScannerEnabled?'bật':'tắt'} · Bảo trì: ${payload.maintenanceMode?'bật':'tắt'}`)],async review => api.save('app_config','runtime',payload,text(values(review).reason,'Lý do',200),version(currentConfig))); }
       catch(error){ notify(errorMessage(error),true); }
     }},
-    checkbox('foodScannerEnabled','Quét món bằng AI',c.foodScannerEnabled!==false,'Cho phép sử dụng tính năng nhận diện ảnh. Cờ tắt trong bản build vẫn được ưu tiên.'),
-    checkbox('chatbotEnabled','AI Chatbot',c.chatbotEnabled!==false,'Bật/tắt lối vào và điều kiện gọi AI trong bản app hỗ trợ.'),
+    checkbox('foodScannerEnabled','Quét món bằng AI',c.foodScannerEnabled!==false,'Cho phép người dùng nhận diện món ăn từ ảnh trên bản app có hỗ trợ.'),
+    checkbox('chatbotEnabled','Trợ lý AI',c.chatbotEnabled!==false,'Cho phép người dùng mở và trò chuyện với trợ lý AI.'),
     h('div',{class:'divider'}),checkbox('maintenanceMode','Chế độ bảo trì',c.maintenanceMode===true,'Hiển thị thông báo thay cho nội dung app với người dùng đang đăng nhập.'),
     field('maintenanceMessage','Thông báo bảo trì',c.maintenanceMessage,{type:'textarea',max:300,optional:true,hint:'Bắt buộc khi bật bảo trì. Tối đa 300 ký tự.'}),
     h('p',{class:'muted'},`Cập nhật gần nhất: ${date(c.updatedAt)}`),h('button',{type:'submit',class:'button'},'Kiểm tra và lưu cấu hình'));
     form.addEventListener('input',()=>{dirty=true;});
-    syncStatus.textContent='Đang đồng bộ trực tiếp với máy chủ.';
+    syncStatus.textContent='Cài đặt được đồng bộ tự động.';
     const reload=button('Tải cấu hình máy chủ',async()=>{if(await drafts.allow(['page'])){drafts.clear('page');configPage(content);}});
-    content.replaceChildren(syncStatus,reload,h('section',{class:'panel config-wrap'},h('p',{class:'notice'},'Không cấu hình API key, secret hoặc tên model AI tại đây. Các giới hạn gói dịch vụ không thay đổi khi bật/tắt tính năng.'),form));
+    content.replaceChildren(h('div',{class:'config-toolbar'},syncStatus,reload),h('section',{class:'panel config-wrap'},form,h('details',{class:'ui-details'},h('summary',{},'Phạm vi áp dụng'),h('p',{class:'muted'},'Áp dụng cho bản app hỗ trợ quản trị từ xa. Tính năng bị tắt trong bản cài đặt vẫn không thể bật tại đây. Cấu hình dịch vụ AI và hạn mức được quản lý riêng.'))));
     },error=>{syncStatus.textContent=errorMessage(error);const submit=content.querySelector('[type=submit]');if(submit)submit.disabled=true;else content.replaceChildren(syncStatus,button('Thử tải lại',()=>configPage(content)));},()=>api.config());
   } catch(error){if(safeCurrent(g)&&p===pageGeneration)content.replaceChildren(h('p',{class:'error'},errorMessage(error)),button('Thử tải lại',()=>configPage(content)));}
 }

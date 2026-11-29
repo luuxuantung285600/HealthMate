@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {barcodeValue,offDraft,imageDraft,lookupBarcode} from '../dist/food-assistant-model.mjs';
+import {parseHTML} from 'linkedom';
+import {foodAssistantPage} from '../dist/food-assistant-page.mjs';
 const code='8938505974194';
 const label=()=>({kind:'label',name:'Bánh mẫu',category:'Đóng gói',basis:'per_100g',kcalPer100g:200,proteinGPer100g:5,carbsGPer100g:30,fatGPer100g:7,evidence:'Nhãn ghi trên 100 g: 200 kcal; đạm 5 g; carb 30 g; béo 7 g.'});
 const product=()=>({code,product_name:'Bánh mẫu',nutrition_data_per:'100g',nutriments:{'energy-kcal_100g':200,proteins_100g:5,carbohydrates_100g:30,fat_100g:7,sodium_100g:0.1},image_front_url:'https://images.openfoodfacts.org/images/products/893/x.jpg'});
@@ -33,4 +35,31 @@ test('lookup reports missing and throttled products without producing a draft',a
   await assert.rejects(lookupBarcode(code,{fetcher:async()=>({status:429})}),/giới hạn/);
   await assert.rejects(lookupBarcode(code,{fetcher:async()=>({ok:true,json:async()=>({status:0})})}),/Chưa tìm thấy/);
   let called=false;await assert.rejects(lookupBarcode('invalid',{fetcher:async()=>{called=true;}}));assert.equal(called,false);
+});
+
+test('assistant keeps common inputs visible and advanced inputs in labelled disclosure sections',()=>{
+  const {document}=parseHTML('<html><body><main></main></body></html>');
+  const h=(tag,attrs={},...children)=>{const node=document.createElement(tag);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);for(const child of children)node.append(child);return node;};
+  const button=(text,handler)=>{const node=h('button',{class:'button secondary'},text);node.addEventListener('click',handler);return node;};
+  const host=document.querySelector('main');
+  foodAssistantPage({host,api:{},h,button,onDraft:()=>{},isCurrent:()=>true});
+  for(const input of host.querySelectorAll('input:not([type=checkbox]):not([type=file]),textarea'))assert.ok(input.closest('label.field'));
+  const image=host.querySelector('input[type=file]');
+  assert.equal(host.querySelector('label[for="assistant-image"]').getAttribute('for'),image.id);
+  assert.ok(image.classList.contains('visually-hidden'));
+  assert.match(host.querySelector('.assistant-file').textContent,/Chọn ảnh \/ chụp ảnh.*Chưa chọn ảnh/);
+  let opened=0;image.click=()=>opened++;
+  host.querySelector('.assistant-file button').click();assert.equal(opened,1);
+  Object.defineProperty(image,'files',{value:[]});image.dispatchEvent(new document.defaultView.Event('change'));
+  assert.match(host.querySelector('.assistant-file').textContent,/Chưa chọn ảnh/);
+  for(const title of ['Tra cứu mã vạch','Phân tích ảnh bằng AI'])assert.equal([...host.querySelectorAll('button')].find(n=>n.textContent===title).classList.contains('secondary'),false);
+  assert.equal(host.querySelector('[aria-label="Mã vạch"]').closest('details'),null);
+  assert.equal(host.querySelector('input[type=file]').closest('details'),null);
+  for(const label of ['Mã món HealthMate','Khối lượng riêng có nguồn','Căn cứ khối lượng riêng']){
+    const disclosure=host.querySelector(`[aria-label="${label}"]`).closest('details');
+    assert.ok(disclosure);assert.equal(disclosure.hasAttribute('open'),false);
+  }
+  assert.match(host.querySelector('.check-field').textContent,/đồng ý gửi ảnh này cho Gemini/);
+  assert.equal(host.querySelector('input[type=checkbox]').hasAttribute('checked'),false);
+  assert.equal(host.querySelectorAll('.assistant-grid > section').length,2);
 });

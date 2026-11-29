@@ -1,3 +1,4 @@
+import {userFacingError,errorPanel} from './ui-errors.mjs';
 import {revenuePage as demoRevenuePage} from './revenue-page.mjs';
 import {verifiedRevenue,verifiedRevenueExport,formatNanos} from './verified-revenue.mjs';
 import {vietnamDateKey,dateBoundary} from './revenue-model.mjs';
@@ -11,7 +12,7 @@ export async function revenuePage(args){
   const mode=h('select',{id:'revenue-environment','aria-label':'Nguồn doanh thu',onChange:render},
     h('option',{value:'production'},'Google Play · tiền thật'),h('option',{value:'test'},'Google Play · thử nghiệm'),h('option',{value:'demo'},'Demo mô phỏng · không thu tiền'));
   mode.value='production';
-  host.replaceChildren(h('label',{class:'field'},'Nguồn doanh thu',mode),body);
+  host.replaceChildren(h('label',{class:'field revenue-source'},'Nguồn doanh thu',mode),body);
   async function render(){
     const captured=++turn,environment=mode.value;
     const options={...args,host:body,isCurrent:()=>scope.current()&&captured===turn,onDispose:scope.add};
@@ -31,7 +32,7 @@ async function playRevenuePage({host,api,h,button,isCurrent,onDispose,environmen
   function invalidate(){epoch++;stopReport?.();stopDetails?.();report=null;summary.replaceChildren();details.replaceChildren(h('p',{},'Chọn Xem giao dịch để tải kỳ mới.'));}
   function selected(){const lower=dateBoundary(start.value),upper=dateBoundary(end.value)+86400000;if(upper<=lower||upper-lower>366*86400000)throw Error('Chọn kỳ từ 1 đến 366 ngày.');return {start:start.value,end:end.value,environment};}
   const amount=(row,key)=>row[key]==null||row.reconciliationPending?'Chờ đối soát':formatNanos(row[key],row.currency);
-  function table(rows){return h('div',{class:'table-wrap'},h('table',{},h('thead',{},h('tr',{},...['Đơn Google Play','UID','Thời điểm (VN)','Khách trả','Đã hoàn','Còn sau hoàn','Trạng thái'].map(label=>h('th',{},label)))),h('tbody',{},...rows.map(row=>h('tr',{},h('td',{},row.orderId),h('td',{},row.uid),h('td',{},new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(row.at))),...['totalNanos','refundedNanos','netNanos'].map(key=>h('td',{},amount(row,key))),h('td',{},row.status))))));}
+  function table(rows){return h('div',{class:'table-wrap'},h('table',{},h('thead',{},h('tr',{},...['Đơn Google Play','Mã tài khoản','Thời điểm (VN)','Khách trả','Đã hoàn','Còn sau hoàn','Trạng thái'].map(label=>h('th',{},label)))),h('tbody',{},...rows.map(row=>h('tr',{},h('td',{},row.orderId),h('td',{},row.uid),h('td',{},new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(row.at))),...['totalNanos','refundedNanos','netNanos'].map(key=>h('td',{},amount(row,key))),h('td',{},row.status))))));}
   async function load(cursor=null,page=1){
     if(!current())return;
     stopDetails?.();const child=liveScope(detailHost,current,scope.add);stopDetails=child.stop;
@@ -42,7 +43,7 @@ async function playRevenuePage({host,api,h,button,isCurrent,onDispose,environmen
       const data=verifiedRevenue(result.rows,range);if(result.hasMore)cursors[page]=result.cursor;
       details.replaceChildren(h('section',{class:'panel'},h('h2',{},'Giao dịch Google Play'),!data.transactions.length?h('p',{class:'empty'},'Chưa có giao dịch trong kỳ này.'):table(data.transactions),h('p',{class:'muted'},`Trang ${page} · ${result.rows.length} mục. Tổng kỳ được tính riêng.`),
         h('button',{type:'button',disabled:page===1,onClick:()=>load(cursors[page-2],page-1)},'Trước'),h('button',{type:'button',disabled:!result.hasMore,onClick:()=>load(cursors[page],page+1)},'Sau')));
-    },e=>details.replaceChildren(h('p',{class:'error',role:'alert'},e.message)),()=>api.listPage('premium_transactions',{...range,cursor,isCurrent:active}));}catch(e){if(active())details.replaceChildren(h('p',{class:'error',role:'alert'},e.message));}
+    },e=>details.replaceChildren(errorPanel(h,e)),()=>api.listPage('premium_transactions',{...range,cursor,isCurrent:active}));}catch(e){if(active())details.replaceChildren(errorPanel(h,e));}
   }
   async function summarize(){
     if(!current())return;
@@ -67,12 +68,16 @@ async function playRevenuePage({host,api,h,button,isCurrent,onDispose,environmen
             onResult:(message,error)=>{exportStatus.textContent=message;exportStatus.className=error?'error':'muted';}});
         });
         summary.replaceChildren(totals,h('p',{},`${report.count} đơn đã thanh toán · ${report.buyers} tài khoản · ${report.unresolved} đơn chờ đối soát, chưa cộng vào tổng.`),exportButton,exportStatus);
-      },e=>{report=null;summary.replaceChildren(h('p',{class:'error',role:'alert'},e.message));},()=>api.exportRange('premium_transactions',{...range,isCurrent:active}));
-    }catch(e){if(current())summary.replaceChildren(h('p',{class:'error',role:'alert'},e.message));}
+      },e=>{report=null;summary.replaceChildren(errorPanel(h,e));},()=>api.exportRange('premium_transactions',{...range,isCurrent:active}));
+    }catch(e){if(current())summary.replaceChildren(errorPanel(h,e));}
   }
-  async function view(){try{invalidate();range=selected();cursors=[null];await load();if(current()&&api.watchRange)await summarize();}catch(e){if(current())details.replaceChildren(h('p',{class:'error',role:'alert'},e.message));}}
+  async function view(){try{invalidate();range=selected();cursors=[null];await load();if(current()&&api.watchRange)await summarize();}catch(e){if(current())details.replaceChildren(errorPanel(h,e));}}
   host.replaceChildren(h('p',{class:'notice local'},environment==='test'?'GOOGLE PLAY THỬ NGHIỆM · KHÔNG CỘNG VÀO DOANH THU THẬT.':'GOOGLE PLAY · GIAO DỊCH ĐÃ XÁC MINH TRÊN MÁY CHỦ.'),
-    h('p',{class:'muted'},'Số tiền khách trả và hoàn tiền lấy từ Google Orders, tách theo tiền tệ. Còn sau hoàn chưa trừ phí/thuế, không phải số tiền ngân hàng nhận. Hoàn tiền điều chỉnh kỳ của đơn gốc. Chỉ gồm đơn đã đồng bộ; cần đối chiếu báo cáo Play Console trước khi chốt sổ.'),
-    h('section',{class:'panel'},h('div',{class:'toolbar'},h('label',{class:'field'},'Từ ngày',start),h('label',{class:'field'},'Đến ngày',end),button('Xem giao dịch',view),button('Tổng hợp kỳ',summarize),button('Hủy tổng hợp',()=>{stopReport?.();report=null;summary.replaceChildren(h('p',{},'Đã hủy tổng hợp.'));}),button('Tải lại',view)),h('p',{class:'muted'},'Tối đa 5.000 giao dịch mỗi kỳ; vượt giới hạn cần chọn khoảng ngày nhỏ hơn.')),summary,details);
+    h('p',{class:'muted'},'Tiền khách trả sau hoàn tiền, chưa trừ phí và thuế.'),
+    h('section',{class:'panel'},h('div',{class:'revenue-filters'},h('label',{class:'field'},'Từ ngày',start),h('label',{class:'field'},'Đến ngày',end),button('Xem giao dịch',view)),
+      h('details',{class:'ui-details'},h('summary',{},'Tổng hợp và thông tin đối soát'),
+        h('div',{class:'ui-actions'},button('Tổng hợp kỳ',summarize),button('Hủy tổng hợp',()=>{stopReport?.();report=null;summary.replaceChildren(h('p',{},'Đã hủy tổng hợp.'));}),button('Tải lại',view)),
+        h('p',{class:'muted'},'Số tiền từ Google Orders, tách theo tiền tệ. Hoàn tiền điều chỉnh kỳ của đơn gốc. Chỉ gồm đơn đã đồng bộ; đối chiếu Play Console trước khi chốt sổ.'),
+        h('p',{class:'muted'},'Tối đa 5.000 giao dịch mỗi kỳ; nếu vượt giới hạn, chọn khoảng ngày nhỏ hơn. Ngày theo giờ Việt Nam.'))),summary,details);
   await view();
 }
