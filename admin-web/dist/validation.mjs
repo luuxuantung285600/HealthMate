@@ -1,5 +1,5 @@
 import {photoPayload,needsPhotoBeforeActivation} from './food-photos.mjs';
-import {catalogExtras,extraNutrientFields} from './nutrition-values.mjs';
+import {catalogExtras,extraNutrientFields,nutrientDefinitions} from './nutrition-values.mjs';
 export function text(value, label, max, optional = false) {
   const result = String(value ?? '').trim();
   if ((!optional && !result) || result.length > max) throw Error(`${label}: nhập ${optional ? 'tối đa' : 'từ 1 đến'} ${max} ký tự.`);
@@ -39,7 +39,7 @@ export function foodPayload(fields, existing = {}) {
       if(value===null)delete extras[key];else extras[key]=value;
     }
   }
-  const limits=[2000,2000,100000,100000,100000,10000,100000,100000];
+  const limits=nutrientDefinitions.map(n=>n.maximum);
   for(const [i,key] of extraNutrientFields.entries())if(Object.hasOwn(fields,`extra-${key}`)){
     const value=number(fields[`extra-${key}`],key,limits[i],{optional:true});
     if(value===null)delete extras[key];else extras[key]=value;

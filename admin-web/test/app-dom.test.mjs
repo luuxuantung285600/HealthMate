@@ -894,6 +894,23 @@ test('food editor accepts sugar and sodium, previews salt equivalent and preserv
 });
 
 
+test('micronutrient editor retains precise B12, confirmed zero and explicit clearing through save',async()=>{
+  const t=await setup({hash:'#/food_catalog'});
+  t.api.rows[0].extraNutrientsPer100g={vitaminB12:.0001,vitaminD:0,iodine:2};
+  await t.click(t.button('Sửa'));
+  assert.equal(t.document.querySelector('[name="extra-vitaminB12"]').value,'0.0001');
+  assert.equal(t.document.querySelector('[name="extra-vitaminD"]').value,'0');
+  t.document.querySelector('[name="extra-iodine"]').value='3,5';
+  t.document.querySelector('[name="reason"]').value='Đối chiếu nhãn nguồn';
+  await t.submit();
+  assert.deepEqual(t.api.saves.at(-1).payload.extraNutrientsPer100g,{vitaminB12:.0001,vitaminD:0,iodine:3.5});
+  await t.click(t.button('Sửa'));
+  t.document.querySelector('[name="extra-vitaminD"]').value='';
+  t.document.querySelector('[name="reason"]').value='Nguồn chưa xác nhận vitamin D';
+  await t.submit();
+  assert.deepEqual(t.api.saves.at(-1).payload.extraNutrientsPer100g,{vitaminB12:.0001,iodine:3.5});
+});
+
 test('exercise admin edits and archives with audit reason/version; realtime failure disables writes until retry',async()=>{
  const t=await setup({live:true,hash:'#/workouts'});
  const first=t.document.querySelector('tbody tr');const id=first.querySelector('small').textContent;

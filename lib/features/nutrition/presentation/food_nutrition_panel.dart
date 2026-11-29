@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_icons.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
 import '../../journal/presentation/journal_nutrition_overview.dart';
+import '../models/extra_nutrients.dart';
 import '../models/nutrition_models.dart';
 
 /// Percentages describe macro energy (4/4/9), not the mass of the food.
@@ -217,39 +219,6 @@ String _extraFormatted(
   return '–';
 }
 
-const _vitaminSpec = <(String, List<String>, String)>[
-  ('Vitamin A', ['vitaminA', 'vitamin_a'], 'mcg'),
-  ('Vitamin B1', ['vitaminB1', 'vitamin_b1', 'thiamin'], 'mg'),
-  ('Vitamin B12', ['vitaminB12', 'vitamin_b12'], 'mcg'),
-  ('Vitamin B2', ['vitaminB2', 'vitamin_b2', 'riboflavin'], 'mg'),
-  ('Vitamin B5', ['vitaminB5', 'vitamin_b5', 'pantothenicAcid'], 'mg'),
-  ('Vitamin B6', ['vitaminB6', 'vitamin_b6'], 'mg'),
-  ('Vitamin B9', ['vitaminB9', 'vitamin_b9', 'folate'], 'mcg'),
-  ('Vitamin C', ['vitaminC', 'vitamin_c'], 'mg'),
-  ('Vitamin D', ['vitaminD', 'vitamin_d'], 'mcg'),
-  ('Vitamin E', ['vitaminE', 'vitamin_e'], 'mg'),
-  ('Vitamin H', ['vitaminH', 'vitamin_h', 'biotin'], 'mcg'),
-  ('Vitamin K', ['vitaminK', 'vitamin_k'], 'mcg'),
-  ('Vitamin PP', ['vitaminPP', 'vitamin_pp', 'niacin'], 'mg'),
-];
-
-const _mineralSpec = <(String, List<String>, String)>[
-  ('Alpha caroten', ['alphaCarotene', 'alpha_carotene'], 'mcg'),
-  ('Betacarotene', ['betaCarotene', 'beta_carotene'], 'mcg'),
-  ('Canxi', ['calcium'], 'mg'),
-  ('Đồng', ['copper'], 'mcg'),
-  ('Folat', ['folate', 'vitaminB9'], 'mcg'),
-  ('Iod', ['iodine'], 'mcg'),
-  ('Sắt', ['iron'], 'mg'),
-  ('Lycopen', ['lycopene'], 'mcg'),
-  ('Magie', ['magnesium'], 'mg'),
-  ('Mangan', ['manganese'], 'mg'),
-  ('Phốt pho', ['phosphorus'], 'mg'),
-  ('Kali', ['potassium'], 'mg'),
-  ('Selen', ['selenium'], 'mcg'),
-  ('Kẽm', ['zinc'], 'mg'),
-];
-
 Future<void> showFoodNutritionSheet(
   BuildContext context, {
   required NutritionTotals value,
@@ -305,7 +274,7 @@ Future<void> showFoodNutritionSheet(
               ),
               _NutrientRow(
                 'Chất xơ',
-                value.fiberKnown ? '${foodNumber(value.fiberG)} g' : '–',
+                macroAmount(value.fiberG, value.fiberKnown),
                 indent: true,
                 showDivider: false,
               ),
@@ -332,67 +301,61 @@ Future<void> showFoodNutritionSheet(
                 boldLabel: true,
               ),
               _NutrientRow(
-                'Cholesterol',
-                _extraFormatted(extras, const ['cholesterol'], 'mg'),
-                boldLabel: true,
-              ),
-              _NutrientRow(
-                'Muối',
+                'Muối quy đổi',
                 value.saltEquivalentG == null
-                    ? '–'
+                    ? '—'
                     : '${foodNumber(value.saltEquivalentG!)} g',
                 boldLabel: true,
               ),
-              if (extras['sodium'] != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 8),
-                  child: Text(
-                    'Natri: ${foodNumber(extras['sodium']!)} mg (Muối quy đổi = natri × 2,5 / 1.000).',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 8),
+                child: Text(
+                  'Muối (g) = natri (mg) × 2,5 / 1.000; đây không chỉ là muối thêm khi nấu.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-              const SizedBox(height: 18),
-              Text(
+              ),
+              for (final group in const [
+                'Thành phần khác',
                 'Vitamin',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                'Khoáng chất',
+                'Carotenoid',
+              ]) ...[
+                const SizedBox(height: 16),
+                Text(
+                  group,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              for (final (label, keys, unit) in _vitaminSpec)
-                _NutrientRow(
-                  label,
-                  _extraFormatted(extras, keys, unit),
-                  indent: true,
-                  showDivider: false,
-                  compact: true,
-                ),
-              const SizedBox(height: 10),
-              Divider(
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-              ),
+                const SizedBox(height: 6),
+                for (final nutrient in ExtraNutrient.values.where(
+                  (n) => n.group == group,
+                ))
+                  _NutrientRow(
+                    nutrient.label,
+                    (value.extraNutrients[nutrient.name] ?? 0) > 0
+                        ? '${NumberFormat('0.######', 'vi_VN').format(value.extraNutrients[nutrient.name]!)} ${nutrient.unit}'
+                        : '—',
+                    indent: true,
+                    showDivider: false,
+                    compact: true,
+                  ),
+              ],
               const SizedBox(height: 14),
               Text(
-                'Khoáng chất',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                '“—”: chưa có số liệu đủ căn cứ hoặc nguồn công bố bằng 0. '
+                'Số 0 từ nguồn vẫn được giữ khi tính toán. Retinol không đồng nhất với vitamin A RAE; '
+                'axit folic không đồng nhất với folat tổng. Không cộng các dạng này với nhau.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 8),
-              for (final (label, keys, unit) in _mineralSpec)
-                _NutrientRow(
-                  label,
-                  _extraFormatted(extras, keys, unit),
-                  indent: true,
-                  showDivider: false,
-                  compact: true,
-                ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Text(
                 'Tỷ lệ trên biểu đồ tính theo năng lượng từ đạm, đường bột và chất béo (4/4/9 kcal mỗi gram). '
-                'Dữ liệu còn thiếu hiển thị "–" và không được xem là 0.',
+                'Các tỷ lệ có thể chênh nhẹ do làm tròn. Dữ liệu còn thiếu không được xem là 0.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

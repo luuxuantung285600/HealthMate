@@ -1,0 +1,700 @@
+{
+  "reviewedOn": "2026-11-29",
+  "sources": {
+    "manufacturer-th-yogurt": {
+      "url": "https://www.thmilk.vn/products/sua-chua-an-co-duong/",
+      "sha256": "cacbd1d360a20d3afccbb11ae97659267ca890ff0c0c2f6c1d1d84fb2f09763c"
+    },
+    "manufacturer-th-yogurt-natural": {
+      "url": "https://thmilk.vn/products/sua-chua-an-khong-duong/",
+      "sha256": "38d4db2e1ae2e432eb555dbc0fa36a6d020679008c010cb0902bdbbad6728cf8"
+    },
+    "manufacturer-hao-hao": {
+      "url": "https://acecookvietnam.vn/product/mi-hao-hao/",
+      "sha256": "35006119c7f5c59133c09d40be596cee2b397ee2e1b12a0fbba3389862f65170"
+    },
+    "manufacturer-pho-de-nhat": {
+      "url": "https://acecookvietnam.vn/product/pho-de-nhat/",
+      "sha256": "a58de3f0b05669b4effddbe6b19323a5aa736aeb844bde5d64155f92d8059eec"
+    },
+    "manufacturer-hu-tieu-nhip-song": {
+      "url": "https://acecookvietnam.vn/product/hu-tieu-nhip-song/",
+      "sha256": "f9ffc986e2171445c67072ba5c2bbd1eb3a8045e09eb77e5218964ce634544c2"
+    },
+    "manufacturer-pho-tron-de-nhat": {
+      "url": "https://acecookvietnam.vn/product/pho-tron-de-nhat/",
+      "sha256": "a4df9717ccf2f2340dd88beb14991f4f61ebf37b193cf0168c9abbdb6edf1a6c"
+    }
+  },
+  "foods": {
+    "th-yogurt-sweetened-100g": {
+      "identity": {
+        "name": "Sữa chua TH true YOGURT có đường 100 g",
+        "sourceLabel": "TH · Nhãn trung bình/100 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 94.9,
+        "proteinGPer100g": 3.1,
+        "carbsGPer100g": 13.2,
+        "fatGPer100g": 3.3
+      },
+      "extraNutrientsPer100g": {
+        "sugar": 11.3,
+        "sodium": 34,
+        "calcium": 93
+      },
+      "evidence": {
+        "source": "manufacturer-th-yogurt",
+        "basis": "per_100g",
+        "netWeightGrams": 100,
+        "variantIndex": null,
+        "packageImageUrl": null,
+        "rows": {
+          "sugar": {
+            "value": 11.3,
+            "label": "Đường tổng số",
+            "raw": "11,3 g"
+          },
+          "sodium": {
+            "value": 34,
+            "label": "Natri",
+            "raw": "34 mg"
+          },
+          "calcium": {
+            "value": 93,
+            "label": "Calci",
+            "raw": "93 mg"
+          }
+        }
+      }
+    },
+    "th-yogurt-natural-100g": {
+      "identity": {
+        "name": "Sữa chua TH true YOGURT vị tự nhiên 100 g",
+        "sourceLabel": "TH · Nhãn trung bình/100 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 63.2,
+        "proteinGPer100g": 3.3,
+        "carbsGPer100g": 4.4,
+        "fatGPer100g": 3.6
+      },
+      "extraNutrientsPer100g": {
+        "sodium": 36,
+        "calcium": 105
+      },
+      "evidence": {
+        "source": "manufacturer-th-yogurt-natural",
+        "basis": "per_100g",
+        "netWeightGrams": 100,
+        "variantIndex": null,
+        "packageImageUrl": null,
+        "rows": {
+          "sodium": {
+            "value": 36,
+            "label": "Natri",
+            "raw": "36 mg"
+          },
+          "calcium": {
+            "value": 105,
+            "label": "Calci",
+            "raw": "105 mg"
+          }
+        }
+      }
+    },
+    "hao-hao-tom-chua-cay-75g": {
+      "identity": {
+        "name": "Mì Hảo Hảo tôm chua cay 75 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 75 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 466.666667,
+        "proteinGPer100g": 9.2,
+        "carbsGPer100g": 68.533333,
+        "fatGPer100g": 17.333333
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 9.6
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 75,
+        "variantIndex": 0,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-TCC-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 7.2,
+            "raw": "7,2g",
+            "label": "Chát béo bão hòa"
+          }
+        }
+      }
+    },
+    "hao-hao-ga-vang-74g": {
+      "identity": {
+        "name": "Mì Hảo Hảo gà vàng 74 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 74 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 468.918919,
+        "proteinGPer100g": 9.054054,
+        "carbsGPer100g": 67.567568,
+        "fatGPer100g": 17.972973
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 9.594594594594595
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 74,
+        "variantIndex": 1,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-GA-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 7.1,
+            "raw": "7,1g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-sa-te-hanh-tim-75g": {
+      "identity": {
+        "name": "Mì Hảo Hảo sa tế hành tím 75 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 75 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 458.666667,
+        "proteinGPer100g": 10.133333,
+        "carbsGPer100g": 65.6,
+        "fatGPer100g": 17.333333
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 9.733333333333333
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 75,
+        "variantIndex": 2,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-STH-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 7.3,
+            "raw": "7,3g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-kim-chi-75g": {
+      "identity": {
+        "name": "Mì Hảo Hảo lẩu kim chi Hàn Quốc 75 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 75 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 453.333333,
+        "proteinGPer100g": 9.466667,
+        "carbsGPer100g": 61.733333,
+        "fatGPer100g": 18.666667
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 8.666666666666666
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 75,
+        "variantIndex": 3,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-KIM-CHI-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 6.5,
+            "raw": "6,5g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-suon-heo-toi-phi-73g": {
+      "identity": {
+        "name": "Mì Hảo Hảo sườn heo tỏi phi 73 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 73 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 460.273973,
+        "proteinGPer100g": 10.136986,
+        "carbsGPer100g": 65.479452,
+        "fatGPer100g": 16.986301
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 9.315068493150685
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 73,
+        "variantIndex": 4,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-SHTP-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 6.8,
+            "raw": "6,8g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-chay-rau-nam-74g": {
+      "identity": {
+        "name": "Mì Hảo Hảo chay rau nấm 74 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 74 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 451.351351,
+        "proteinGPer100g": 9.864865,
+        "carbsGPer100g": 64.459459,
+        "fatGPer100g": 17.162162
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 9.594594594594595
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 74,
+        "variantIndex": 5,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-CHAY-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 7.1,
+            "raw": "7,1g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-xao-tom-chua-ngot-75g": {
+      "identity": {
+        "name": "Mì Hảo Hảo xào tôm chua ngọt 75 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 75 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 481.333333,
+        "proteinGPer100g": 8.666667,
+        "carbsGPer100g": 67.466667,
+        "fatGPer100g": 19.6
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 10.8
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 75,
+        "variantIndex": 6,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-TXCN-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 8.1,
+            "raw": "8,1g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-xao-hai-san-72g": {
+      "identity": {
+        "name": "Mì Hảo Hảo xào hải sản 72 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 72 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 466.666667,
+        "proteinGPer100g": 10.138889,
+        "carbsGPer100g": 58.472222,
+        "fatGPer100g": 21.388889
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 10.694444444444445
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 72,
+        "variantIndex": 7,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-BB-HH-HAI-SAN-DBA-768x622.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 7.7,
+            "raw": "7,7g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hao-hao-big-tom-chua-cay-100g": {
+      "identity": {
+        "name": "Mì Hảo Hảo BIG tôm chua cay 100 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 100 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 434,
+        "proteinGPer100g": 8.8,
+        "carbsGPer100g": 61.7,
+        "fatGPer100g": 16.9
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 9.1
+      },
+      "evidence": {
+        "source": "manufacturer-hao-hao",
+        "basis": "per_package",
+        "netWeightGrams": 100,
+        "variantIndex": 8,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/11/3D-GOI-HH-BIG-100-RENEW-4-768x986.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 9.1,
+            "raw": "9,1g",
+            "label": "Chất béo bão hòa"
+          }
+        }
+      }
+    },
+    "pho-de-nhat-bo-68g": {
+      "identity": {
+        "name": "Phở gói Đệ Nhất bò 68 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 68 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 369.117647,
+        "proteinGPer100g": 7.352941,
+        "carbsGPer100g": 72.647059,
+        "fatGPer100g": 5.441176
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 2.2058823529411766
+      },
+      "evidence": {
+        "source": "manufacturer-pho-de-nhat",
+        "basis": "per_package",
+        "netWeightGrams": 68,
+        "variantIndex": 0,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-PHO-DE-NHAT-BO-NHE_bk-1-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 1.5,
+            "raw": "1,5 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "pho-de-nhat-ga-67g": {
+      "identity": {
+        "name": "Phở gói Đệ Nhất gà 67 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 67 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 380.597015,
+        "proteinGPer100g": 7.462687,
+        "carbsGPer100g": 76.41791,
+        "fatGPer100g": 4.925373
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 2.2388059701492535
+      },
+      "evidence": {
+        "source": "manufacturer-pho-de-nhat",
+        "basis": "per_package",
+        "netWeightGrams": 67,
+        "variantIndex": 1,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-PHO-DE-NHAT-GA_bk-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 1.5,
+            "raw": "1,5 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hu-tieu-nhip-song-nam-vang-70g": {
+      "identity": {
+        "name": "Hủ tiếu Nhịp Sống Nam Vang 70 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 70 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 404.285714,
+        "proteinGPer100g": 6,
+        "carbsGPer100g": 68.428571,
+        "fatGPer100g": 11.857143
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 4.571428571428571
+      },
+      "evidence": {
+        "source": "manufacturer-hu-tieu-nhip-song",
+        "basis": "per_package",
+        "netWeightGrams": 70,
+        "variantIndex": 0,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-HU-TIEU-NAM-VANG-copy-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 3.2,
+            "raw": "3,2 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hu-tieu-nhip-song-suon-heo-70g": {
+      "identity": {
+        "name": "Hủ tiếu Nhịp Sống sườn heo 70 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 70 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 380,
+        "proteinGPer100g": 6,
+        "carbsGPer100g": 68.857143,
+        "fatGPer100g": 9
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 3.7142857142857144
+      },
+      "evidence": {
+        "source": "manufacturer-hu-tieu-nhip-song",
+        "basis": "per_package",
+        "netWeightGrams": 70,
+        "variantIndex": 1,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-HU-TIEU-SUON-HEO-copy-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 2.6,
+            "raw": "2,6 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hu-tieu-nhip-song-bo-kho-75g": {
+      "identity": {
+        "name": "Hủ tiếu Nhịp Sống bò kho 75 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 75 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 394.666667,
+        "proteinGPer100g": 6,
+        "carbsGPer100g": 66.266667,
+        "fatGPer100g": 11.733333
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 4.666666666666667
+      },
+      "evidence": {
+        "source": "manufacturer-hu-tieu-nhip-song",
+        "basis": "per_package",
+        "netWeightGrams": 75,
+        "variantIndex": 2,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-HU-TIEU-BO-KHO-copy-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 3.5,
+            "raw": "3,5 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hu-tieu-nhip-song-chay-nam-vang-70g": {
+      "identity": {
+        "name": "Hủ tiếu Nhịp Sống chay Nam Vang 70 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 70 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 397.142857,
+        "proteinGPer100g": 6.142857,
+        "carbsGPer100g": 74,
+        "fatGPer100g": 8.571429
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 4.142857142857143
+      },
+      "evidence": {
+        "source": "manufacturer-hu-tieu-nhip-song",
+        "basis": "per_package",
+        "netWeightGrams": 70,
+        "variantIndex": 3,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-HU-TIEU-CHAY-NAM-VANG-copy-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 2.9,
+            "raw": "2,9 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "hu-tieu-kho-nhip-song-72g": {
+      "identity": {
+        "name": "Hủ tiếu khô Nhịp Sống Nam Vang 72 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 72 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 405.555556,
+        "proteinGPer100g": 6.388889,
+        "carbsGPer100g": 67.5,
+        "fatGPer100g": 12.222222
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 5
+      },
+      "evidence": {
+        "source": "manufacturer-hu-tieu-nhip-song",
+        "basis": "per_package",
+        "netWeightGrams": 72,
+        "variantIndex": 4,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/3D-HU-TIEU-KHO-NAM-VANG-copy-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 3.6,
+            "raw": "3,6 g",
+            "label": "Chất béo bão hòa:"
+          }
+        }
+      }
+    },
+    "pho-tron-de-nhat-bo-84g": {
+      "identity": {
+        "name": "Phở trộn Đệ Nhất bò 84 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 84 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 386.904762,
+        "proteinGPer100g": 6.071429,
+        "carbsGPer100g": 72.02381,
+        "fatGPer100g": 8.333333
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 3.5714285714285716
+      },
+      "evidence": {
+        "source": "manufacturer-pho-tron-de-nhat",
+        "basis": "per_package",
+        "netWeightGrams": 84,
+        "variantIndex": 0,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/Pho-tron-De-Nhat-huong-vi-Bo-new-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 3,
+            "raw": "3,0g",
+            "label": "Chất béo bão hòa/Saturated Fat:"
+          }
+        }
+      }
+    },
+    "pho-tron-de-nhat-thap-cam-cay-84g": {
+      "identity": {
+        "name": "Phở trộn Đệ Nhất thập cẩm cay 84 g (gói khô)",
+        "sourceLabel": "Acecook VN · Nhãn/gói 84 g · đối chiếu bao bì",
+        "servingBasis": "per_100g",
+        "unit": "g",
+        "kcalPer100g": 389.285714,
+        "proteinGPer100g": 6.071429,
+        "carbsGPer100g": 70.833333,
+        "fatGPer100g": 9.047619
+      },
+      "extraNutrientsPer100g": {
+        "saturatedFat": 3.6904761904761907
+      },
+      "evidence": {
+        "source": "manufacturer-pho-tron-de-nhat",
+        "basis": "per_package",
+        "netWeightGrams": 84,
+        "variantIndex": 1,
+        "packageImageUrl": "https://acecookvietnam.vn/wp/wp-content/uploads/2025/06/Pho-tron-De-Nhat-huong-vi-Thap-Cam-Cay-new-768x598.png",
+        "rows": {
+          "saturatedFat": {
+            "value": 3.1,
+            "raw": "3,1g",
+            "label": "Chất béo bão hòa/Saturated Fat:"
+          }
+        }
+      }
+    }
+  },
+  "skipped": [
+    {
+      "id": "th-yogurt-durian-100g",
+      "reason": "source-macros-changed"
+    },
+    {
+      "id": "mien-phu-huong-thit-bam-55g",
+      "reason": "package-image-or-basis-changed"
+    },
+    {
+      "id": "mien-phu-huong-suon-heo-55g",
+      "reason": "package-image-or-basis-changed"
+    },
+    {
+      "id": "mien-phu-huong-lau-thai-tom-60g",
+      "reason": "package-image-or-basis-changed"
+    },
+    {
+      "id": "mien-phu-huong-ga-53g",
+      "reason": "package-image-or-basis-changed"
+    }
+  ],
+  "crossChecks": [
+    {
+      "id": "off-8934673605823",
+      "url": "https://www.vinamilk.com.vn/products/sua-chua-an-vinamilk-khong-duong",
+      "sha256": "9e5fe95eb927b3e37f4b562fb867518a01e6433612852283400a87f92e117e67",
+      "basis": "per_100g",
+      "status": "core-values-match-existing-record",
+      "facts": {
+        "kcal": 59.8,
+        "proteinG": 3.7,
+        "carbsG": 4.5,
+        "fatG": 3,
+        "calcium": 110
+      },
+      "note": "Product-variant cross-check only. No undeclared vitamins inferred; no existing value overwritten."
+    },
+    {
+      "id": "off-8934673900928",
+      "url": "https://www.vinamilk.com.vn/products/pho-mai-vinamilk",
+      "sha256": "4b6d0264ab293b86fdce56a4027a802f6f57d9284eee7589a8f936df94d7e255",
+      "basis": "per_100g",
+      "status": "core-values-match-existing-record",
+      "facts": {
+        "kcal": 295.8,
+        "proteinG": 9,
+        "carbsG": 6,
+        "fatG": 26.2,
+        "calcium": 300
+      },
+      "note": "Product-variant cross-check only. No undeclared vitamins inferred; no existing value overwritten."
+    },
+    {
+      "id": "off-8935217413508",
+      "url": "https://thmilk.vn/products/sua-chua-an-th-true-yogurt-it-duong/",
+      "sha256": "48810594ed773e0cc09d6220d7ebe3fca8546864ca9543255030671720abd909",
+      "basis": "per_100g",
+      "status": "rejected-core-values-changed",
+      "facts": {
+        "kcal": 86.2,
+        "proteinG": 3.2,
+        "carbsG": 10.7,
+        "fatG": 3.4,
+        "calcium": 100,
+        "sodium": 35,
+        "sugar": 9.1
+      },
+      "note": "Product-variant cross-check only. No undeclared vitamins inferred; no existing value overwritten."
+    }
+  ]
+}

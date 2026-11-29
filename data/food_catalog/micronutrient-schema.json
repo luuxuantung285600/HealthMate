@@ -1,0 +1,262 @@
+{
+  "version": 2,
+  "legacyVectorLength": 8,
+  "nutrients": [
+    {
+      "key": "sugar",
+      "label": "Đường",
+      "unit": "g",
+      "maximum": 2000,
+      "usdaId": 2000,
+      "vddLabel": "Sugar"
+    },
+    {
+      "key": "saturatedFat",
+      "label": "Béo bão hòa",
+      "unit": "g",
+      "maximum": 2000,
+      "usdaId": 1258,
+      "vddLabel": "Total saturated fatty acid"
+    },
+    {
+      "key": "sodium",
+      "label": "Natri",
+      "unit": "mg",
+      "maximum": 100000,
+      "usdaId": 1093,
+      "vddLabel": "Sodium"
+    },
+    {
+      "key": "potassium",
+      "label": "Kali",
+      "unit": "mg",
+      "maximum": 100000,
+      "usdaId": 1092,
+      "vddLabel": "Potassium"
+    },
+    {
+      "key": "calcium",
+      "label": "Canxi",
+      "unit": "mg",
+      "maximum": 100000,
+      "usdaId": 1087,
+      "vddLabel": "Calcium"
+    },
+    {
+      "key": "iron",
+      "label": "Sắt",
+      "unit": "mg",
+      "maximum": 10000,
+      "usdaId": 1089,
+      "vddLabel": "Iron"
+    },
+    {
+      "key": "vitaminC",
+      "label": "Vitamin C",
+      "unit": "mg",
+      "maximum": 100000,
+      "usdaId": 1162,
+      "vddLabel": "Ascorbic acid"
+    },
+    {
+      "key": "cholesterol",
+      "label": "Cholesterol",
+      "unit": "mg",
+      "maximum": 100000,
+      "usdaId": 1253,
+      "vddLabel": "Cholesterol"
+    },
+    {
+      "key": "vitaminA",
+      "label": "Vitamin A (RAE)",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1106,
+      "vddLabel": null
+    },
+    {
+      "key": "vitaminARetinol",
+      "label": "Vitamin A (retinol)",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1105,
+      "vddLabel": "Retinol"
+    },
+    {
+      "key": "vitaminB1",
+      "label": "Vitamin B1",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1165,
+      "vddLabel": "Thiamine"
+    },
+    {
+      "key": "vitaminB2",
+      "label": "Vitamin B2",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1166,
+      "vddLabel": "Riboflavin"
+    },
+    {
+      "key": "vitaminB3",
+      "label": "Vitamin B3 / PP (niacin)",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1167,
+      "vddLabel": "Niacin"
+    },
+    {
+      "key": "vitaminB5",
+      "label": "Vitamin B5",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1170,
+      "vddLabel": "Pantothenic acid"
+    },
+    {
+      "key": "vitaminB6",
+      "label": "Vitamin B6",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1175,
+      "vddLabel": "Pyridoxine"
+    },
+    {
+      "key": "folate",
+      "label": "Vitamin B9 (folat tổng)",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1177,
+      "vddLabel": "Folate"
+    },
+    {
+      "key": "folicAcid",
+      "label": "Axit folic",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1186,
+      "vddLabel": "Folic acid"
+    },
+    {
+      "key": "vitaminB12",
+      "label": "Vitamin B12",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1178,
+      "vddLabel": "Cyanocobalamine"
+    },
+    {
+      "key": "vitaminD",
+      "label": "Vitamin D (D2 + D3)",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1114,
+      "vddLabel": "Calciferol"
+    },
+    {
+      "key": "vitaminE",
+      "label": "Vitamin E (alpha-tocopherol)",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1109,
+      "vddLabel": "Alpha-tocopherol"
+    },
+    {
+      "key": "vitaminK",
+      "label": "Vitamin K1",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1185,
+      "vddLabel": "Phylloquinone"
+    },
+    {
+      "key": "biotin",
+      "label": "Vitamin B7 / H (biotin)",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1176,
+      "vddLabel": "Biotin"
+    },
+    {
+      "key": "magnesium",
+      "label": "Magie",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1090,
+      "vddLabel": "Magnesium"
+    },
+    {
+      "key": "phosphorus",
+      "label": "Phốt pho",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1091,
+      "vddLabel": "Phosphorous"
+    },
+    {
+      "key": "zinc",
+      "label": "Kẽm",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1095,
+      "vddLabel": "Zinc"
+    },
+    {
+      "key": "copper",
+      "label": "Đồng",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1098,
+      "vddLabel": "Copper"
+    },
+    {
+      "key": "manganese",
+      "label": "Mangan",
+      "unit": "mg",
+      "maximum": 1000000,
+      "usdaId": 1101,
+      "vddLabel": "Manganese"
+    },
+    {
+      "key": "selenium",
+      "label": "Selen",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1103,
+      "vddLabel": "Selenium"
+    },
+    {
+      "key": "iodine",
+      "label": "Iod",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1100,
+      "vddLabel": null
+    },
+    {
+      "key": "alphaCarotene",
+      "label": "Alpha-caroten",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1108,
+      "vddLabel": "Alpha-caroten"
+    },
+    {
+      "key": "betaCarotene",
+      "label": "Beta-caroten",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1107,
+      "vddLabel": "Beta-caroten"
+    },
+    {
+      "key": "lycopene",
+      "label": "Lycopen",
+      "unit": "mcg",
+      "maximum": 1000000,
+      "usdaId": 1122,
+      "vddLabel": "Lycopen"
+    }
+  ]
+}

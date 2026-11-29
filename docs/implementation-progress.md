@@ -5421,3 +5421,30 @@ thật từ widget renderer, dữ liệu fixture kiểm thử, đã chụp lại
   chỉ đề xuất nghiệm thu khi người dùng yêu cầu, không tự chuyển giai đoạn.
 
 Bằng chứng: build/android-device-run-20261119/verification.json (ignored).
+
+## 29/11/2026 - Giai đoạn 4: vi chất có nguồn, nền e69f4e3
+
+- Ghép phần vi chất đang làm vào commit e69f4e3 của người dùng, không xung
+  đột với Journal/Quick-Add hoặc sửa audit. Có stash backup trước tích hợp.
+- Hỗ trợ 32 trường vi chất/thành phần; bổ sung 210.128 số liệu cho 11.147
+  trong 11.732 mục tham khảo offline. Không đồng nhất với danh mục online.
+- Nguồn chính thức USDA, VDD 2007, Acecook, TH; đối chiếu thêm hai sản phẩm
+  Vinamilk. Giữ trống khi thiếu nguồn, loại 12 số đường mâu thuẫn với carb.
+- File chính: model/reader/loader USDA, food_nutrition_panel, schema/overlay,
+  admin nutrition-values/validation/app, firestore.rules và bộ test vi chất.
+- Quy đổi khẩu phần/lưu snapshot giữ số liệu; vector legacy 8 tiếp tục đọc
+  được, phần mở rộng 32 cần Rules và client tương ứng. Không sửa lịch sử.
+- Analyze sạch; Flutter nhóm liên quan 25/25, admin nhóm liên quan 74/74,
+  Rules Emulator 46/46 qua. APK debug build thành công và kiểm hash asset.
+  Full Flutter vẫn ghi nhận 53 lỗi trước khi cập nhật 1 test Quick-Add liên
+  quan; full admin còn 1 lỗi license hash cũ. Chi tiết đầy đủ trong báo cáo.
+- Người dùng đã duyệt triển khai Firebase. Đã sao lưu snapshot mới, bổ sung
+  9.674 giá trị cho 538 mục với 538 audit; đọc lại khớp, 466 mục khác nguyên
+  vẹn. Tổng vẫn 1.004 mục (883 hiện/121 ẩn), không đụng users/*.
+- Rules đã compile/deploy/readback khớp. Web chỉ thay ba module app,
+  nutrition-values, validation, giữ 946 file và config. Hosting version
+  a4337c2c9734d685. Mã app xác minh 9.674 giá trị và 538 snapshot 250 g đúng.
+- Hoàn thành đợt bổ sung vi chất/phát hành theo yêu cầu; tiếp tục commit/push
+  nhánh codex/nutrition khi người dùng yêu cầu. Chưa cài thiết bị thật;
+  không tự chuyển sang sửa các chức năng ngoài phạm vi.
+- Chi tiết và nguồn: [Bổ sung vi chất](micronutrients-2026-11-29.md).

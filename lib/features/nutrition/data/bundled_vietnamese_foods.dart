@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/catalog_food_reader.dart';
 import '../models/nutrition_models.dart';
 import '../models/food_catalog_search.dart';
+import '../models/extra_nutrients.dart';
 
 Future<List<FoodCatalogItem>> loadBundledVietnameseFoods({
   AssetBundle? bundle,
@@ -24,12 +25,54 @@ Future<List<FoodCatalogItem>> loadBundledVietnameseFoods({
     assets
         .loadString('assets/nutrition/catalog-additions-2026-11-19.json')
         .catchError((_) => ''),
+    assets
+        .loadString('assets/nutrition/micronutrients-2026-11-29.json')
+        .catchError((_) => ''),
   ]);
   return compute(decodeBundledFoodCatalog, sources);
 }
 
 @visibleForTesting
 List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
+  Map<String, dynamic> micronutrients = {};
+  if (sources.length > 4) {
+    try {
+      final overlay = jsonDecode(sources[4]) as Map<String, dynamic>;
+      if (overlay['version'] == 2 && overlay['basis'] == 'per_100g') {
+        micronutrients = Map<String, dynamic>.from(overlay['foods'] as Map);
+      }
+    } catch (_) {
+      // Missing/damaged evidence cannot discard the original food catalog.
+    }
+  }
+  Map<String, dynamic> enrich(Map<String, dynamic> raw) {
+    final supplement = micronutrients[raw['id']];
+    if (supplement is! Map || supplement['identity'] is! Map) return raw;
+    final identity = supplement['identity'] as Map;
+    const keys = [
+      'name',
+      'sourceLabel',
+      'servingBasis',
+      'unit',
+      'kcalPer100g',
+      'proteinGPer100g',
+      'carbsGPer100g',
+      'fatGPer100g',
+    ];
+    if (!keys.every(
+      (key) => identity.containsKey(key) && identity[key] == raw[key],
+    )) {
+      return raw;
+    }
+    return {
+      ...raw,
+      'extraNutrientsPer100g': {
+        ...readExtraNutrients(supplement['extraNutrientsPer100g']),
+        ...readExtraNutrients(raw['extraNutrientsPer100g']),
+      },
+    };
+  }
+
   final json = jsonDecode(sources[0]) as Map<String, dynamic>;
   var dietary = <String, dynamic>{};
   var ingredients = <String, dynamic>{};
@@ -40,7 +83,7 @@ List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
       for (final raw in expansion['foods'] as List)
         readCatalogFood(
           (raw as Map)['id'] as String,
-          Map<String, dynamic>.from(raw),
+          enrich(Map<String, dynamic>.from(raw)),
         ),
     ];
     dietary = Map<String, dynamic>.from(expansion['localDietaryClass'] as Map);
@@ -67,7 +110,7 @@ List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
         for (final raw in expansion['foods'] as List)
           readCatalogFood(
             (raw as Map)['id'] as String,
-            Map<String, dynamic>.from(raw),
+            enrich(Map<String, dynamic>.from(raw)),
           ),
       ];
     } catch (_) {
@@ -80,17 +123,21 @@ List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
     for (final raw in json['foods'] as List)
       raw['id'] as String: readCatalogFood(
         raw['id'] as String,
-        Map<String, dynamic>.from(raw as Map),
+        enrich(Map<String, dynamic>.from(raw as Map)),
       ),
   };
   final foods = <FoodCatalogItem>[
     for (final raw in json['foods'] as List)
-      readCatalogFood((raw as Map)['id'] as String, {
-        ...Map<String, dynamic>.from(raw),
-        'dietaryClass': dietary[raw['id']] ?? raw['dietaryClass'],
-        if (ingredients[raw['id']] is Map)
-          ...Map<String, dynamic>.from(ingredients[raw['id']] as Map),
-      }, ingredientCatalog: referenceCatalog),
+      readCatalogFood(
+        (raw as Map)['id'] as String,
+        enrich({
+          ...Map<String, dynamic>.from(raw),
+          'dietaryClass': dietary[raw['id']] ?? raw['dietaryClass'],
+          if (ingredients[raw['id']] is Map)
+            ...Map<String, dynamic>.from(ingredients[raw['id']] as Map),
+        }),
+        ingredientCatalog: referenceCatalog,
+      ),
     ...supplement,
     ...current,
   ];
@@ -104,7 +151,7 @@ List<FoodCatalogItem> decodeBundledFoodCatalog(List<String> sources) {
       final parsed = <FoodCatalogItem>[];
       final ids = <String>{};
       for (final raw in additions['foods'] as List) {
-        final row = Map<String, dynamic>.from(raw as Map);
+        final row = enrich(Map<String, dynamic>.from(raw as Map));
         final id = row['id'];
         if (id is! String ||
             id.isEmpty ||
