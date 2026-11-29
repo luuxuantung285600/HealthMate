@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -11,8 +12,10 @@ import '../../food_library/presentation/food_nutrition_text.dart';
 import '../../food_library/presentation/food_portion_dialog.dart';
 import '../../food_library/providers/favorite_food_providers.dart';
 import '../../food_library/providers/food_library_providers.dart';
+import '../../food_scanner/models/barcode_product_models.dart';
 import '../../food_scanner/presentation/barcode_product_detail_sheet.dart';
 import '../../food_scanner/presentation/barcode_scanner_screen.dart';
+import '../../food_scanner/providers/food_scanner_providers.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/presentation/food_photo_thumbnail.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
@@ -48,6 +51,10 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
   bool _saving = false;
   String? _pendingOpKey;
   String? _pendingOpId;
+  Timer? _onlineSearchDebounce;
+  int _onlineSearchGeneration = 0;
+  bool _onlineSearching = false;
+  List<BarcodeProduct> _onlineProducts = const [];
 
   @override
   void initState() {
@@ -69,8 +76,49 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
 
   @override
   void dispose() {
+    _onlineSearchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _onlineSearchDebounce?.cancel();
+    final gen = ++_onlineSearchGeneration;
+    final trimmed = value.trim();
+    if (trimmed.length < 2) {
+      setState(() {
+        _query = value;
+        _onlineSearching = false;
+        _onlineProducts = const [];
+      });
+      return;
+    }
+    setState(() {
+      _query = value;
+      _onlineSearching = true;
+    });
+    _onlineSearchDebounce = Timer(const Duration(milliseconds: 450), () async {
+      final results = await ref
+          .read(barcodeProductServiceProvider)
+          .searchProducts(trimmed);
+      if (!mounted || gen != _onlineSearchGeneration) return;
+      setState(() {
+        _onlineSearching = false;
+        _onlineProducts = results;
+      });
+    });
+  }
+
+  void _openOnlineProductDetail(BarcodeProduct product) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BarcodeProductDetailSheet(
+          product: product,
+          directSave: true,
+          initialTime: _selectedTime,
+        ),
+      ),
+    );
   }
 
   String _formatDateTitle(DateTime dt) {
@@ -312,7 +360,7 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
                           child: TextField(
                             key: const ValueKey('wao-meal-search'),
                             controller: _searchController,
-                            onChanged: (v) => setState(() => _query = v),
+                            onChanged: _onSearchChanged,
                             style: theme.textTheme.bodyMedium,
                             decoration: InputDecoration(
                               hintText: 'Tìm thực phẩm..',
@@ -332,7 +380,7 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
                           GestureDetector(
                             onTap: () {
                               _searchController.clear();
-                              setState(() => _query = '');
+                              _onSearchChanged('');
                             },
                             child: Icon(
                               AppIcons.x,
@@ -517,7 +565,58 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        if (filteredRecent.isEmpty && filteredCatalog.isEmpty)
+        if (_query.trim().length >= 2 &&
+            (_onlineSearching || _onlineProducts.isNotEmpty)) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+            child: Row(
+              children: [
+                Text(
+                  'Sản phẩm đóng gói (trực tuyến)',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (_onlineSearching) ...[
+                  const SizedBox(width: 8),
+                  const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          for (final product in _onlineProducts) ...[
+            _WaoFoodRowCard(
+              key: ValueKey('online-product-${product.barcode}'),
+              cardBg: cardBg,
+              foodId: 'off-${product.barcode}',
+              networkImageUrl: product.imageUrl,
+              name: product.brand != null &&
+                      product.brand!.isNotEmpty &&
+                      !product.name
+                          .toLowerCase()
+                          .contains(product.brand!.toLowerCase())
+                  ? '${product.name} (${product.brand})'
+                  : product.name,
+              subtitle:
+                  '100 g/ml · ${foodNumber(product.nutrition?.kcal ?? 0)} kcal · ${product.source}',
+              proteinG: product.nutrition?.proteinG ?? 0,
+              carbsG: product.nutrition?.carbsG ?? 0,
+              fatG: product.nutrition?.fatG ?? 0,
+              onTap: () => _openOnlineProductDetail(product),
+              onQuickAdd: () => _openOnlineProductDetail(product),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+        if (filteredRecent.isEmpty &&
+            filteredCatalog.isEmpty &&
+            !_onlineSearching &&
+            _onlineProducts.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 48),
             child: Text(
@@ -699,6 +798,7 @@ class _WaoSquareActionCard extends StatelessWidget {
 
 class _WaoFoodRowCard extends StatelessWidget {
   const _WaoFoodRowCard({
+    super.key,
     required this.cardBg,
     required this.foodId,
     required this.name,
@@ -708,10 +808,12 @@ class _WaoFoodRowCard extends StatelessWidget {
     required this.fatG,
     required this.onTap,
     required this.onQuickAdd,
+    this.networkImageUrl,
   });
 
   final Color cardBg;
   final String foodId, name, subtitle;
+  final String? networkImageUrl;
   final double proteinG, carbsG, fatG;
   final VoidCallback onTap, onQuickAdd;
 
@@ -735,29 +837,44 @@ class _WaoFoodRowCard extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: isDark
+                  color: networkImageUrl != null
+                      ? Colors.white
+                      : isDark
                       ? const Color(0xFF262438)
                       : const Color(0xFFF1F2F8),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Icon(
-                      AppIcons.bowlFood,
-                      size: 24,
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.55,
+                child: networkImageUrl != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Image.network(
+                          networkImageUrl!,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => Icon(
+                            AppIcons.bowlFood,
+                            size: 24,
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.55),
+                          ),
+                        ),
+                      )
+                    : Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            AppIcons.bowlFood,
+                            size: 24,
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.55),
+                          ),
+                          FoodPhotoThumbnail(
+                            foodId: foodId,
+                            foodName: name,
+                            size: 56,
+                          ),
+                        ],
                       ),
-                    ),
-                    FoodPhotoThumbnail(
-                      foodId: foodId,
-                      foodName: name,
-                      size: 56,
-                    ),
-                  ],
-                ),
               ),
               const SizedBox(width: 12),
               Expanded(

@@ -7,10 +7,17 @@ import '../../../core/config/gemini_ai_client.dart';
 import '../models/ai_food_suggestion.dart';
 import '../data/food_image_picker.dart';
 
+import '../data/barcode_product_service.dart';
 import '../data/firebase_food_scanner_service.dart';
 import '../data/food_scanner_service.dart';
 import '../../premium/providers/premium_providers.dart';
 import '../../premium/models/premium_models.dart';
+
+final barcodeProductServiceProvider = Provider<BarcodeProductService>((ref) {
+  final service = BarcodeProductService();
+  ref.onDispose(service.dispose);
+  return service;
+});
 
 final foodImagePickerProvider = Provider<FoodImagePicker>(
   (ref) => DeviceFoodImagePicker(),

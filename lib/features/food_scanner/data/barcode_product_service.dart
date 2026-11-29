@@ -9,11 +9,17 @@ class BarcodeLookupFailure implements Exception {
   final String message;
 }
 
-/// Service tra cứu thông tin sản phẩm từ barcode
+/// Service tra cứu thông tin sản phẩm từ barcode & tìm kiếm trực tuyến Open Food Facts
 class BarcodeProductService {
   static const _openFoodFactsBaseUrl = 'https://world.openfoodfacts.org/api/v2';
+  static const _openFoodFactsSearchUrl =
+      'https://world.openfoodfacts.org/cgi/search.pl';
+  static const _userAgent = 'HealthMate/1.0 (Android; nutrition tracker)';
+  static const _searchFields =
+      'code,product_name,product_name_vi,brands,image_front_small_url,image_front_url,image_url,nutriments,serving_quantity,serving_quantity_unit';
 
   final http.Client _client;
+  final Map<String, List<BarcodeProduct>> _searchCache = {};
 
   BarcodeProductService({http.Client? client})
     : _client = client ?? http.Client();
@@ -21,7 +27,6 @@ class BarcodeProductService {
   /// Tra cứu sản phẩm từ barcode
   /// Returns null nếu không tìm thấy
   Future<BarcodeProduct?> lookupBarcode(String barcode) async {
-    // 1. Thử Open Food Facts trước
     try {
       final product = await _queryOpenFoodFacts(barcode);
       if (product != null) return product;
@@ -37,22 +42,87 @@ class BarcodeProductService {
       );
     }
 
-    // 2. Có thể thêm nguồn khác (USDA branded foods, etc.)
-    // TODO: Thêm USDA branded foods lookup nếu cần
-
     return null;
+  }
+
+  /// Tìm kiếm sản phẩm đóng gói trực tuyến qua Open Food Facts (ưu tiên thị trường Việt Nam).
+  /// Chỉ trả về các sản phẩm có giá trị dinh dưỡng hợp lệ. Trả về [] nếu mất mạng hoặc lỗi.
+  Future<List<BarcodeProduct>> searchProducts(
+    String query, {
+    int limit = 20,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) return const [];
+    final cacheKey = trimmed.toLowerCase();
+    final cached = _searchCache[cacheKey];
+    if (cached != null) return cached.take(limit).toList(growable: false);
+
+    final results = <BarcodeProduct>[];
+    final seenCodes = <String>{};
+
+    Future<void> fetchAndMerge({required bool vietnamOnly}) async {
+      final params = <String, String>{
+        'search_terms': trimmed,
+        'search_simple': '1',
+        'action': 'process',
+        'json': '1',
+        'page_size': '${limit.clamp(10, 30)}',
+        'fields': _searchFields,
+        if (vietnamOnly) 'countries_tags_en': 'vietnam',
+      };
+      final uri = Uri.parse(
+        _openFoodFactsSearchUrl,
+      ).replace(queryParameters: params);
+      final response = await _client
+          .get(uri, headers: const {'User-Agent': _userAgent})
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) return;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<String, dynamic>) return;
+      final rawList = decoded['products'];
+      if (rawList is! List) return;
+      for (final entry in rawList) {
+        if (results.length >= limit) break;
+        if (entry is! Map) continue;
+        try {
+          final parsed = _parseOpenFoodFactsProduct(
+            Map<String, dynamic>.from(entry),
+          );
+          if (parsed == null || parsed.nutrition == null) continue;
+          if (!seenCodes.add(parsed.barcode)) continue;
+          results.add(parsed);
+        } on FormatException {
+          // Skip individual malformed rows so valid products still appear.
+          continue;
+        } catch (_) {
+          continue;
+        }
+      }
+    }
+
+    try {
+      await fetchAndMerge(vietnamOnly: true);
+      if (results.length < 6) {
+        await fetchAndMerge(vietnamOnly: false);
+      }
+    } catch (_) {
+      // Offline / timeout degrades silently; offline catalog stays unaffected.
+    }
+
+    if (results.isNotEmpty) {
+      if (_searchCache.length >= 30) {
+        _searchCache.remove(_searchCache.keys.first);
+      }
+      _searchCache[cacheKey] = List<BarcodeProduct>.unmodifiable(results);
+    }
+    return results;
   }
 
   Future<BarcodeProduct?> _queryOpenFoodFacts(String barcode) async {
     final url = Uri.parse('$_openFoodFactsBaseUrl/product/$barcode');
 
     final response = await _client
-        .get(
-          url,
-          headers: {
-            'User-Agent': 'HealthMate/1.0 (Android; nutrition tracker)',
-          },
-        )
+        .get(url, headers: const {'User-Agent': _userAgent})
         .timeout(const Duration(seconds: 10));
 
     if (response.statusCode == 404) return null;
@@ -76,12 +146,30 @@ class BarcodeProductService {
     final product = data['product'] as Map<String, dynamic>?;
     if (product == null) return null;
 
-    // Parse thông tin cơ bản
-    final name = product['product_name'] as String?;
+    return _parseOpenFoodFactsProduct(product, fallbackBarcode: barcode);
+  }
+
+  BarcodeProduct? _parseOpenFoodFactsProduct(
+    Map<String, dynamic> product, {
+    String? fallbackBarcode,
+  }) {
+    final code = (fallbackBarcode ?? product['code']?.toString() ?? '').trim();
+    if (code.isEmpty) return null;
+
+    // Prefer Vietnamese name when present, fallback to default product_name
+    final viName = (product['product_name_vi'] as String?)?.trim();
+    final defaultName = (product['product_name'] as String?)?.trim();
+    final name = (viName != null && viName.isNotEmpty) ? viName : defaultName;
     if (name == null || name.isEmpty) return null;
 
-    final brand = product['brands'] as String?;
-    final imageUrl = product['image_url'] as String?;
+    final brand = (product['brands'] as String?)?.trim();
+    final imageUrl =
+        ((product['image_front_small_url'] as String?)?.trim().isNotEmpty ==
+            true)
+        ? (product['image_front_small_url'] as String).trim()
+        : ((product['image_front_url'] as String?)?.trim().isNotEmpty == true)
+        ? (product['image_front_url'] as String).trim()
+        : (product['image_url'] as String?)?.trim();
 
     // OFF v2 uses `_100g` for both 100 g and 100 ml. The user confirms
     // the label basis; package/serving units do not prove the nutrition basis.
@@ -149,10 +237,10 @@ class BarcodeProductService {
         : null;
 
     return BarcodeProduct(
-      barcode: barcode,
+      barcode: code,
       name: name,
-      brand: brand?.isNotEmpty == true ? brand : null,
-      imageUrl: imageUrl?.isNotEmpty == true ? imageUrl : null,
+      brand: brand != null && brand.isNotEmpty ? brand : null,
+      imageUrl: imageUrl != null && imageUrl.isNotEmpty ? imageUrl : null,
       nutrition: nutrition,
       servingSizeG: servingSizeG,
       servingSizeMl:

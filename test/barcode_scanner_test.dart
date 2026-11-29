@@ -718,4 +718,99 @@ void main() {
       },
     );
   }
+
+  test(
+    'online product search prioritizes Vietnam, skips invalid rows, deduplicates, and degrades offline',
+    () async {
+      final seenUris = <Uri>[];
+      final service = BarcodeProductService(
+        client: MockClient((request) async {
+          seenUris.add(request.url);
+          final isVietnam =
+              request.url.queryParameters['countries_tags_en'] == 'vietnam';
+          final payload = isVietnam
+              ? {
+                  'products': [
+                    {
+                      'code': '8934563138165',
+                      'product_name': 'Hao Hao Instant Noodles',
+                      'product_name_vi': 'Mì ăn liền Hảo Hảo tôm chua cay',
+                      'brands': 'Acecook',
+                      'image_front_small_url': 'https://images.example/hh.jpg',
+                      'nutriments': {
+                        'energy-kcal_100g': 467,
+                        'proteins_100g': 9.2,
+                        'carbohydrates_100g': 64.5,
+                        'fat_100g': 19.1,
+                      },
+                    },
+                    {
+                      'code': 'bad-no-kcal',
+                      'product_name': 'Thiếu calo',
+                      'nutriments': {'proteins_100g': 5},
+                    },
+                    {
+                      'code': 'bad-negative',
+                      'product_name': 'Sai dữ liệu',
+                      'nutriments': {'energy-kcal_100g': -50},
+                    },
+                  ],
+                }
+              : {
+                  'products': [
+                    // Duplicate of Vietnam item should not be added twice
+                    {
+                      'code': '8934563138165',
+                      'product_name': 'Hao Hao duplicate',
+                      'nutriments': {'energy-kcal_100g': 467},
+                    },
+                    {
+                      'code': '8934673001234',
+                      'product_name': 'Sữa tươi Vinamilk',
+                      'brands': 'Vinamilk',
+                      'image_front_url': 'https://images.example/vnm.jpg',
+                      'nutriments': {
+                        'energy-kcal_100g': 62,
+                        'proteins_100g': 3.0,
+                        'carbohydrates_100g': 4.8,
+                        'fat_100g': 3.3,
+                      },
+                    },
+                  ],
+                };
+          return http.Response(
+            jsonEncode(payload),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      addTearDown(service.dispose);
+
+      expect(await service.searchProducts('a'), isEmpty);
+
+      final items = await service.searchProducts('mì hảo hảo');
+      expect(seenUris.length, 2);
+      expect(seenUris.first.queryParameters['countries_tags_en'], 'vietnam');
+      expect(items.map((p) => p.barcode).toList(), [
+        '8934563138165',
+        '8934673001234',
+      ]);
+      expect(items.first.name, 'Mì ăn liền Hảo Hảo tôm chua cay');
+      expect(items.first.imageUrl, 'https://images.example/hh.jpg');
+      expect(items.first.basis, BarcodeNutritionBasis.unconfirmed);
+
+      // Cached second call does not hit network again
+      final cached = await service.searchProducts('mì hảo hảo');
+      expect(cached.length, 2);
+      expect(seenUris.length, 2);
+
+      // Offline error returns empty list without throwing
+      final offline = BarcodeProductService(
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      );
+      addTearDown(offline.dispose);
+      expect(await offline.searchProducts('bánh quy'), isEmpty);
+    },
+  );
 }
