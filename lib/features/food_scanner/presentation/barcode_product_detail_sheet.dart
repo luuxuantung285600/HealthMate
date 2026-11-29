@@ -370,13 +370,29 @@ class _BarcodeProductDetailSheetState extends State<BarcodeProductDetailSheet> {
                         ? Image.memory(widget.photoBytes!, fit: BoxFit.cover)
                         : widget.product.imageUrl != null &&
                               widget.product.imageUrl!.isNotEmpty
-                        ? Image.network(
-                            widget.product.imageUrl!,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
-                              AppIcons.bowlFood,
-                              size: 46,
-                              color: Color(0xFF94A3B8),
+                        ? Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Image.network(
+                              widget.product.imageUrl!,
+                              fit: BoxFit.contain,
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return const Center(
+                                  child: SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Color(0xFF9C72FF),
+                                    ),
+                                  ),
+                                );
+                              },
+                              errorBuilder: (_, _, _) => const Icon(
+                                AppIcons.bowlFood,
+                                size: 46,
+                                color: Color(0xFF94A3B8),
+                              ),
                             ),
                           )
                         : const Icon(

@@ -91,6 +91,7 @@ flutter:
     - assets/food_photos/
     - assets/branding/google_g.png
     - assets/nutrition/vietnamese-foods.json
+    - assets/nutrition/vn-barcodes.json
     - assets/nutrition/usda-sr-legacy.json
     - assets/nutrition/usda-current.json
     - assets/nutrition/catalog-additions-2026-11-19.json

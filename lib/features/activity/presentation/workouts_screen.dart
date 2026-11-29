@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_routes.dart';
 import '../../../core/utils/local_date_key.dart';
+import '../../../core/widgets/profile_avatar.dart';
 import '../../../shared/providers/local_clock_provider.dart';
 import '../models/activity_energy.dart';
 import '../models/activity_log.dart';
@@ -19,44 +20,20 @@ import '../providers/workout_exercise_provider.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../../weekly_reflection/models/weekly_reflection.dart';
 import '../../weekly_reflection/providers/weekly_reflection_providers.dart';
-import 'activity_log_dialog.dart';
 import 'exercise_gif_preview.dart';
 import 'goal_workout_roadmap_card.dart';
 import 'movement_media_preview.dart';
-import 'exercise_library_screen.dart';
+import 'sport_activity_screens.dart';
 import 'workout_ui.dart';
 
-class WorkoutsScreen extends StatefulWidget {
+class WorkoutsScreen extends StatelessWidget {
   const WorkoutsScreen({super.key});
   @override
-  State<WorkoutsScreen> createState() => _WorkoutsScreenState();
-}
-
-class _WorkoutsScreenState extends State<WorkoutsScreen> {
-  // Default to the All-in-one Workouts hub ("Buổi tập") instead of the raw
-  // exercise dictionary, matching modern fitness apps.
-  bool _showSessions = true;
-  @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      Offstage(
-        offstage: _showSessions,
-        child: TickerMode(
-          enabled: !_showSessions,
-          child: ExerciseLibraryScreen(
-            onOpenWorkouts: () => setState(() => _showSessions = true),
-          ),
-        ),
-      ),
-      if (_showSessions)
-        _TimedWorkouts(onLibrary: () => setState(() => _showSessions = false)),
-    ],
-  );
+  Widget build(BuildContext context) => const _TimedWorkouts();
 }
 
 class _TimedWorkouts extends ConsumerStatefulWidget {
-  const _TimedWorkouts({required this.onLibrary});
-  final VoidCallback onLibrary;
+  const _TimedWorkouts();
   @override
   ConsumerState<_TimedWorkouts> createState() => _TimedWorkoutsState();
 }
@@ -72,32 +49,44 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
     super.dispose();
   }
 
-  Future<void> _openQuickLog({
+  Future<void> _openSportScreen(
+    SportCatalogItem sport, {
     required DateTime today,
     required DateTime currentWeekStart,
-    ActivityType? initialType,
-    String? initialNote,
   }) async {
-    final draft = await showDialog<ActivityLogDraft>(
-      context: context,
-      builder: (_) => ActivityLogDialog(
-        selectedDate: today,
-        initialType: initialType,
-        initialNote: initialNote,
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SportActivityLogScreen(
+          sport: sport,
+          selectedDate: today,
+        ),
       ),
     );
-    if (draft == null || !mounted) return;
-    final ok = await ref.read(activityControllerProvider.notifier).add(draft);
-    if (!mounted) return;
-    if (ok) {
+    if (saved == true && mounted) {
       ref.invalidate(weeklyLogsProvider(currentWeekStart));
       ref.invalidate(activityLogsProvider(localDateKey(today)));
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Đã ghi ${draft.type.label} (${draft.durationMinutes} phút).',
-          ),
-        ),
+        SnackBar(content: Text('Đã lưu hoạt động ${sport.title}.')),
+      );
+    }
+  }
+
+  Future<void> _openAddActivity({
+    required DateTime today,
+    required DateTime currentWeekStart,
+  }) async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddSportActivityScreen(selectedDate: today),
+      ),
+    );
+    if (saved == true && mounted) {
+      ref.invalidate(weeklyLogsProvider(currentWeekStart));
+      ref.invalidate(activityLogsProvider(localDateKey(today)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã lưu hoạt động thể thao.')),
       );
     }
   }
@@ -143,9 +132,6 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
     }
 
     final savedIds = ref.watch(savedWorkoutIdsProvider);
-    final savedWorkoutCount = managed.requireValue
-        .where((w) => savedIds.contains(w.id))
-        .length;
     final profile = ref.watch(userProfileProvider).value;
     final roadmap = buildGoalWorkoutRoadmap(
       goal: profile?.healthGoal,
@@ -167,100 +153,32 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
 
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: bgColor,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        automaticallyImplyLeading: false,
-        centerTitle: false,
-        titleSpacing: 16,
-        title: Text(
-          'Tập luyện',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            color: titleInk,
-            letterSpacing: -0.6,
-          ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Center(
-              child: FilledButton.icon(
-                key: const ValueKey('workouts-quick-log-btn'),
-                onPressed: () => _openQuickLog(
-                  today: today,
-                  currentWeekStart: currentWeekStart,
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, bottomClearance),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Tập luyện',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: titleInk,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ),
+                    const ProfileAvatar(size: 40),
+                  ],
                 ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: isDark
-                      ? const Color(0xFF22C55E)
-                      : const Color(0xFF16A34A),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: const StadiumBorder(),
-                ),
-                icon: const Icon(AppIcons.plus, size: 15),
-                label: const Text(
-                  'Ghi tập',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                ),
-              ),
-            ),
-          ),
-          // Favorite workouts toggle button beside the (i) info button
-          Badge(
-            isLabelVisible: savedWorkoutCount > 0,
-            label: Text('$savedWorkoutCount'),
-            backgroundColor: titleInk,
-            textColor: bgColor,
-            offset: const Offset(-4, 4),
-            child: IconButton(
-              key: const ValueKey('toggle-saved-workouts'),
-              tooltip: _savedOnly ? 'Hiện tất cả buổi tập' : 'Bài tập yêu thích',
-              onPressed: () => setState(() => _savedOnly = !_savedOnly),
-              icon: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: _savedOnly ? titleInk : pillFill,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  _savedOnly ? AppIcons.bookmarkFill : AppIcons.bookmarkMinus,
-                  color: _savedOnly ? bgColor : titleInk,
-                  size: 17,
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Nguồn GIF và tập luyện an toàn',
-            onPressed: () => showExerciseMediaInfo(context),
-            icon: Icon(AppIcons.info, color: mutedInk, size: 20),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, bottomClearance),
-            children: [
-              WorkoutSectionTabs(
-                sessionsSelected: true,
-                onLibrary: widget.onLibrary,
-                onSessions: () {},
-              ),
               if (!_savedOnly) ...[
                 const SizedBox(height: 16),
                 // 1. Weekly Workout Overview card
@@ -274,24 +192,41 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
                   borderCol: borderCol,
                 ),
                 const SizedBox(height: 20),
-                // 2. Quick Sport Log horizontal strip
-                Text(
-                  'Ghi nhanh môn thể thao',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: titleInk,
-                  ),
+                // 2. Quick Sport Log horizontal strip + "Thêm hoạt động"
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Ghi nhanh môn thể thao',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: titleInk,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: const ValueKey('open-add-sport-activity'),
+                      onPressed: () => _openAddActivity(
+                        today: today,
+                        currentWeekStart: currentWeekStart,
+                      ),
+                      child: const Text('Thêm môn khác'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 _QuickSportLogRow(
                   cardBg: cardBg,
                   borderCol: borderCol,
                   isDark: isDark,
-                  onSelect: (type, note) => _openQuickLog(
+                  onSelectSport: (sport) => _openSportScreen(
+                    sport,
                     today: today,
                     currentWeekStart: currentWeekStart,
-                    initialType: type,
-                    initialNote: note,
+                  ),
+                  onAddOther: () => _openAddActivity(
+                    today: today,
+                    currentWeekStart: currentWeekStart,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -411,6 +346,7 @@ class _TimedWorkoutsState extends ConsumerState<_TimedWorkouts> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1246,77 +1182,37 @@ class _QuickSportLogRow extends StatelessWidget {
     required this.cardBg,
     required this.borderCol,
     required this.isDark,
-    required this.onSelect,
+    required this.onSelectSport,
+    required this.onAddOther,
   });
 
   final Color cardBg;
   final Color borderCol;
   final bool isDark;
-  final void Function(ActivityType type, String? note) onSelect;
+  final ValueChanged<SportCatalogItem> onSelectSport;
+  final VoidCallback onAddOther;
 
-  static const _sports = [
-    (
-      label: 'Chạy bộ',
-      type: ActivityType.running,
-      note: null,
-      icon: AppIcons.flameFill,
-      color: Color(0xFFEF4444),
-    ),
-    (
-      label: 'Gym / Tạ',
-      type: ActivityType.strength,
-      note: null,
-      icon: AppIcons.barbellFill,
-      color: Color(0xFF3B82F6),
-    ),
-    (
-      label: 'Đạp xe',
-      type: ActivityType.cycling,
-      note: null,
-      icon: AppIcons.activity,
-      color: Color(0xFF10B981),
-    ),
-    (
-      label: 'Đi bộ',
-      type: ActivityType.walking,
-      note: null,
-      icon: AppIcons.walkFill,
-      color: Color(0xFF14B8A6),
-    ),
-    (
-      label: 'Bơi lội',
-      type: ActivityType.other,
-      note: 'Bơi lội',
-      icon: AppIcons.dropFill,
-      color: Color(0xFF0EA5E9),
-    ),
-    (
-      label: 'Yoga',
-      type: ActivityType.yoga,
-      note: null,
-      icon: AppIcons.sparkles,
-      color: Color(0xFF8B5CF6),
-    ),
-    (
-      label: 'Khác',
-      type: ActivityType.other,
-      note: null,
-      icon: AppIcons.plus,
-      color: Color(0xFF64748B),
-    ),
-  ];
+  static String _shortTitle(SportCatalogItem item) {
+    final idx = item.title.indexOf('(');
+    return (idx > 0 ? item.title.substring(0, idx) : item.title).trim();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final total = kQuickSportCatalog.length + 1;
     return SizedBox(
       height: 88,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: _sports.length,
+        itemCount: total,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
-          final s = _sports[index];
+          final isMore = index == kQuickSportCatalog.length;
+          final sport = isMore ? null : kQuickSportCatalog[index];
+          final color = isMore ? const Color(0xFF9C72FF) : sport!.accentColor;
+          final icon = isMore ? AppIcons.plus : sport!.icon;
+          final label = isMore ? 'Thêm môn' : _shortTitle(sport!);
           return Material(
             color: cardBg,
             shape: RoundedRectangleBorder(
@@ -1325,9 +1221,9 @@ class _QuickSportLogRow extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => onSelect(s.type, s.note),
+              onTap: isMore ? onAddOther : () => onSelectSport(sport!),
               child: SizedBox(
-                width: 86,
+                width: 92,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -1340,14 +1236,14 @@ class _QuickSportLogRow extends StatelessWidget {
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
-                          color: s.color.withValues(alpha: isDark ? 0.22 : 0.13),
+                          color: color.withValues(alpha: isDark ? 0.22 : 0.13),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(s.icon, size: 18, color: s.color),
+                        child: Icon(icon, size: 18, color: color),
                       ),
                       const SizedBox(height: 7),
                       Text(
-                        s.label,
+                        label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall?.copyWith(

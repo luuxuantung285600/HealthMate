@@ -16,7 +16,7 @@ abstract final class FoodScannerConfig {
     'HEALTHMATE_FOOD_SCANNER_MODEL',
     defaultValue: String.fromEnvironment(
       'HEALTHMATE_AI_MODEL',
-      defaultValue: 'gemini-3.5-flash-lite',
+      defaultValue: 'gemini-2.5-flash',
     ),
   );
   static const maxImageBytes = 8 * 1024 * 1024;

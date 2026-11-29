@@ -12,6 +12,8 @@ import '../../nutrition/presentation/food_nutrition_panel.dart';
 import '../../nutrition/presentation/food_photo_thumbnail.dart';
 import '../../nutrition/presentation/food_selection_theme.dart';
 import '../../nutrition/providers/food_photo_provider.dart';
+import '../models/food_library_models.dart';
+import '../providers/favorite_food_providers.dart';
 import 'food_nutrition_text.dart';
 
 Future<double?> askFoodGrams(
@@ -50,18 +52,29 @@ class FoodPortionDialog extends ConsumerStatefulWidget {
 
 class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
   late final TextEditingController _amount;
-  bool _portions = false;
+  late bool _portions;
   bool _showAllIngredients = false;
   final _form = GlobalKey<FormState>();
+
+  double get _portionGrams =>
+      widget.food?.hasValidServing == true ? widget.food!.servingGrams! : 100.0;
 
   @override
   void initState() {
     super.initState();
-    _amount = TextEditingController(text: _cleanNumber(widget.initial));
+    _portions = widget.snapshot == null && widget.food != null;
+    final initialAmount = _portions
+        ? widget.initial / _portionGrams
+        : widget.initial;
+    _amount = TextEditingController(text: _cleanNumber(initialAmount));
   }
 
-  String _cleanNumber(double v) =>
-      v == v.roundToDouble() ? v.round().toString() : v.toString();
+  String _cleanNumber(double v) {
+    final rounded = double.parse(v.toStringAsFixed(2));
+    return rounded == rounded.roundToDouble()
+        ? rounded.round().toString()
+        : rounded.toString();
+  }
 
   @override
   void dispose() {
@@ -71,9 +84,7 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
 
   double? get _grams {
     final amount = NutritionValidation.parseDecimal(_amount.text);
-    return amount == null
-        ? null
-        : amount * (_portions ? widget.food!.servingGrams! : 1);
+    return amount == null ? null : amount * (_portions ? _portionGrams : 1);
   }
 
   void _submit() {
@@ -87,7 +98,7 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
       _portions = portions;
       _amount.text = grams == null
           ? ''
-          : _cleanNumber(grams / (portions ? widget.food!.servingGrams! : 1));
+          : _cleanNumber(grams / (portions ? _portionGrams : 1));
     });
   }
 
@@ -143,7 +154,8 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
     final isDark = theme.brightness == Brightness.dark;
     final grams = _grams;
     final nutrition = _nutrition(grams);
-    final hasPortion = food?.hasValidServing == true;
+    final canSwitchUnit = food != null;
+    final portionUnitLabel = isDrink ? 'ml' : 'g';
     final photoId = food?.id ?? snapshot?.foodId;
     final name = food?.name ?? snapshot?.name;
     final unit = snapshot?.quantityUnitLabel ?? 'g';
@@ -171,6 +183,36 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
         ? const Color(0xFF252336)
         : theme.colorScheme.surfaceContainerHighest;
 
+    final favList =
+        ref.watch(favoriteFoodsProvider(100)).value?.items ?? const [];
+    final isFavorite =
+        photoId != null && favList.any((item) => item.sourceId == photoId);
+    final favBusy = ref.watch(favoriteFoodControllerProvider).isLoading;
+
+    Future<void> toggleFavorite() async {
+      if (photoId == null || favBusy) return;
+      final kind = food?.dataSource == FoodDataSource.user
+          ? FoodSourceKind.custom
+          : FoodSourceKind.catalog;
+      final ok = await ref
+          .read(favoriteFoodControllerProvider.notifier)
+          .setFavorite(photoId, !isFavorite, sourceKind: kind);
+      if (!context.mounted) return;
+      if (ok) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                !isFavorite
+                    ? 'Đã lưu vào mục Yêu thích.'
+                    : 'Đã bỏ khỏi mục Yêu thích.',
+              ),
+            ),
+          );
+      }
+    }
+
     return Dialog.fullscreen(
       backgroundColor: pageBg,
       child: Form(
@@ -189,6 +231,24 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
               icon: const Icon(AppIcons.chevronLeft, size: 24),
             ),
             title: const SizedBox.shrink(),
+            actions: [
+              if (photoId != null)
+                IconButton(
+                  key: const ValueKey('portion-favorite-toggle'),
+                  tooltip: isFavorite ? 'Bỏ yêu thích' : 'Lưu vào Yêu thích',
+                  onPressed: favBusy ? null : toggleFavorite,
+                  icon: Icon(
+                    isFavorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    color: isFavorite
+                        ? const Color(0xFFEF4444)
+                        : theme.colorScheme.onSurface,
+                    size: 24,
+                  ),
+                ),
+              const SizedBox(width: 6),
+            ],
           ),
           bottomNavigationBar: Container(
             decoration: BoxDecoration(
@@ -273,7 +333,7 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
                             ),
                           ),
                           Expanded(
-                            child: hasPortion
+                            child: canSwitchUnit
                                 ? InkWell(
                                     key: const ValueKey('portion-unit'),
                                     onTap: () => _switchUnit(!_portions),
@@ -288,7 +348,7 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
                                           Expanded(
                                             child: Text(
                                               _portions
-                                                  ? '${food!.servingLabel ?? 'Khẩu phần'} (${foodNumber(food.servingGrams!)} g)'
+                                                  ? '${food.servingLabel ?? 'Phần'} (${foodNumber(_portionGrams)} $portionUnitLabel)'
                                                   : 'Gram ($unit)',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -359,19 +419,33 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (photoId != null &&
-                        name != null &&
-                        ref.watch(foodPhotoProvider((photoId, name))) !=
-                            null) ...[
+                    if (photoId != null && name != null) ...[
                       Center(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: FoodPhotoThumbnail(
-                            key: const ValueKey('portion-food-photo'),
-                            foodId: photoId,
-                            foodName: name,
-                            size: 132,
+                        child: Container(
+                          width: 118,
+                          height: 118,
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1F1E2E)
+                                : const Color(0xFFF1F2F8),
+                            borderRadius: BorderRadius.circular(22),
                           ),
+                          clipBehavior: Clip.antiAlias,
+                          child:
+                              ref.watch(foodPhotoProvider((photoId, name))) !=
+                                  null
+                              ? FoodPhotoThumbnail(
+                                  key: const ValueKey('portion-food-photo'),
+                                  foodId: photoId,
+                                  foodName: name,
+                                  size: 118,
+                                )
+                              : Icon(
+                                  AppIcons.bowlFood,
+                                  size: 44,
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.55),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -596,9 +670,9 @@ class _FoodPortionDialogState extends ConsumerState<FoodPortionDialog> {
                               snapshot?.sourceLabel ??
                               'Chưa có nguồn',
                         ),
-                        if (hasPortion)
+                        if (food?.hasValidServing == true)
                           Text(
-                            '1 ${food!.servingLabel} = ${foodNumber(food.servingGrams!)} g',
+                            '1 ${food!.servingLabel ?? 'Phần'} = ${foodNumber(food.servingGrams!)} $portionUnitLabel',
                           ),
                         const Text(
                           'Ảnh minh họa không xác định khẩu phần hay lượng calo. Kiểm tra đúng món và cân phần ăn được khi có thể.',

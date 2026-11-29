@@ -17,8 +17,10 @@ class JournalDateController extends Notifier<DateTime> {
       state = DateTime(state.year, state.month, state.day - 1);
 
   void nextDay() {
+    final today = localDateOnly(ref.read(currentLocalTimeProvider)());
+    final maxDate = DateTime(today.year + 1, today.month, today.day);
     final next = DateTime(state.year, state.month, state.day + 1);
-    if (!next.isAfter(localDateOnly(ref.read(currentLocalTimeProvider)()))) {
+    if (!next.isAfter(maxDate)) {
       state = next;
     }
   }

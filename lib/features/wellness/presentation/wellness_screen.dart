@@ -28,9 +28,11 @@ import '../models/wellness_models.dart';
 import '../models/meal_plan_suggestion.dart';
 import '../providers/wellness_providers.dart';
 import '../providers/sleep_insight_providers.dart';
+import 'analog_clock_dial.dart';
 import 'energy_panel.dart';
 import 'delete_meal_plan_dialog.dart';
 import 'health_connect_steps_card.dart';
+import 'meal_plan_ai_wizard.dart';
 import 'meal_plan_suggestion_dialog.dart';
 import 'sleep_insights.dart';
 import 'wao_steps_view.dart';
@@ -212,17 +214,79 @@ class ReminderPanel extends ConsumerStatefulWidget {
 }
 
 class _ReminderPanelState extends WellnessPanelState<ReminderPanel> {
+  MealType _selectedMeal = MealType.breakfast;
+  int _hour = 7;
+  int _minute = 0;
+  bool _syncedInitial = false;
+  late final TextEditingController _hourController;
+  late final TextEditingController _minuteController;
+
+  @override
+  void initState() {
+    super.initState();
+    _hourController = TextEditingController(text: '07');
+    _minuteController = TextEditingController(text: '00');
+  }
+
+  @override
+  void dispose() {
+    _hourController.dispose();
+    _minuteController.dispose();
+    super.dispose();
+  }
+
+  void _setClockTime(int h, int m, {bool updateFields = true}) {
+    final clampedH = h.clamp(0, 23);
+    final clampedM = m.clamp(0, 59);
+    setState(() {
+      _hour = clampedH;
+      _minute = clampedM;
+    });
+    if (updateFields) {
+      _hourController.text = clampedH.toString().padLeft(2, '0');
+      _minuteController.text = clampedM.toString().padLeft(2, '0');
+    }
+  }
+
+  void _selectMeal(MealType meal, List<MealReminder> reminders) {
+    final existing = reminders.where((r) => r.meal == meal).firstOrNull;
+    setState(() => _selectedMeal = meal);
+    if (existing != null) {
+      _setClockTime(existing.minute ~/ 60, existing.minute % 60);
+    }
+  }
+
+  Future<void> _saveCurrentReminder(List<MealReminder> reminders) async {
+    final parsedH = int.tryParse(_hourController.text.trim()) ?? _hour;
+    final parsedM = int.tryParse(_minuteController.text.trim()) ?? _minute;
+    final h = parsedH.clamp(0, 23);
+    final m = parsedM.clamp(0, 59);
+    _setClockTime(h, m);
+    final totalMinutes = h * 60 + m;
+    final updated = [
+      for (final value in reminders)
+        value.meal == _selectedMeal
+            ? MealReminder(_selectedMeal, totalMinutes, enabled: true)
+            : value,
+    ];
+    await act(
+      (_) => ref.read(localWellnessProvider.notifier).saveReminders(updated),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final state = ref.watch(localWellnessProvider);
+    final cardBg = isDark ? const Color(0xFF171822) : Colors.white;
+    final borderCol = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.08);
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        const Text('Nhắc ghi bữa trên thiết bị này'),
-        const Text(
-          'Miễn phí, không cần gửi thông báo từ máy chủ. Nếu bữa đã được app ghi nhận trên máy, lời nhắc hôm đó sẽ được bỏ qua.',
-        ),
-        const SizedBox(height: 12),
         feedback(),
         state.when(
           skipLoadingOnReload: false,
@@ -235,88 +299,276 @@ class _ReminderPanelState extends WellnessPanelState<ReminderPanel> {
                 'Nhắc bữa cục bộ hiện hỗ trợ ứng dụng Android.',
               );
             }
+            if (!_syncedInitial && local.reminders.isNotEmpty) {
+              _syncedInitial = true;
+              final first =
+                  local.reminders
+                      .where((r) => r.meal == _selectedMeal)
+                      .firstOrNull ??
+                  local.reminders.first;
+              _selectedMeal = first.meal;
+              _hour = first.minute ~/ 60;
+              _minute = first.minute % 60;
+              _hourController.text = _hour.toString().padLeft(2, '0');
+              _minuteController.text = _minute.toString().padLeft(2, '0');
+            }
+
+            final activeReminders =
+                local.reminders.where((r) => r.enabled).toList();
+
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!local.permission)
-                  const Text(
-                    'Thông báo đang tắt. Quyền chỉ được hỏi khi bạn bật một lời nhắc.',
-                  ),
-                for (final r in local.reminders)
-                  Card(
-                    child: Column(
-                      children: [
-                        SwitchListTile(
-                          key: ValueKey('reminder-${r.meal.name}'),
-                          title: Text(r.meal.label),
-                          subtitle: Text(
-                            TimeOfDay(
-                              hour: r.minute ~/ 60,
-                              minute: r.minute % 60,
-                            ).format(context),
-                          ),
-                          value: r.enabled,
-                          onChanged: busy
-                              ? null
-                              : (enabled) => act(
-                                  (_) => ref
-                                      .read(localWellnessProvider.notifier)
-                                      .saveReminders([
-                                        for (final value in local.reminders)
-                                          value.meal == r.meal
-                                              ? MealReminder(
-                                                  r.meal,
-                                                  r.minute,
-                                                  enabled: enabled,
-                                                )
-                                              : value,
-                                      ]),
-                                ),
+                // Meal selector chips
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final r in local.reminders) ...[
+                        ChoiceChip(
+                          label: Text(r.meal.label),
+                          selected: _selectedMeal == r.meal,
+                          onSelected: (_) =>
+                              _selectMeal(r.meal, local.reminders),
                         ),
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final ownerUid = ref
-                                      .read(authSessionProvider)
-                                      .value
-                                      ?.uid;
-                                  final time = await showTimePicker(
-                                    context: context,
-                                    initialTime: TimeOfDay(
-                                      hour: r.minute ~/ 60,
-                                      minute: r.minute % 60,
-                                    ),
-                                  );
-                                  if (time == null ||
-                                      !mounted ||
-                                      ref
-                                              .read(authSessionProvider)
-                                              .value
-                                              ?.uid !=
-                                          ownerUid) {
-                                    return;
-                                  }
-                                  await act(
-                                    (_) => ref
-                                        .read(localWellnessProvider.notifier)
-                                        .saveReminders([
-                                          for (final value in local.reminders)
-                                            value.meal == r.meal
-                                                ? MealReminder(
-                                                    r.meal,
-                                                    time.hour * 60 +
-                                                        time.minute,
-                                                    enabled: r.enabled,
-                                                  )
-                                                : value,
-                                        ]),
-                                  );
-                                },
-                          child: const Text('Đổi giờ'),
-                        ),
+                        const SizedBox(width: 8),
                       ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Large interactive analog clock dial (Image 2)
+                Center(
+                  child: InteractiveAnalogClockDial(
+                    hour: _hour,
+                    minute: _minute,
+                    size: 248,
+                    onChanged: (h, m) => _setClockTime(h, m),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Kéo vòng ngoài để chỉnh phút · vòng trong để chỉnh giờ',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Digital time display + manual HH:mm input
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 74,
+                      child: TextField(
+                        key: const ValueKey('reminder-hour-input'),
+                        controller: _hourController,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        maxLength: 2,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          filled: true,
+                          fillColor: cardBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                        onChanged: (v) {
+                          final val = int.tryParse(v);
+                          if (val != null && val >= 0 && val <= 23) {
+                            _setClockTime(val, _minute, updateFields: false);
+                          }
+                        },
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        ':',
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 74,
+                      child: TextField(
+                        key: const ValueKey('reminder-minute-input'),
+                        controller: _minuteController,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        maxLength: 2,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          filled: true,
+                          fillColor: cardBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                        onChanged: (v) {
+                          final val = int.tryParse(v);
+                          if (val != null && val >= 0 && val <= 59) {
+                            _setClockTime(_hour, val, updateFields: false);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Save button
+                FilledButton.icon(
+                  key: const ValueKey('reminder-save-time'),
+                  onPressed: busy
+                      ? null
+                      : () => _saveCurrentReminder(local.reminders),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(AppIcons.check),
+                  label: Text(
+                    'Lưu giờ nhắc ${_selectedMeal.label}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
                     ),
                   ),
+                ),
+                const SizedBox(height: 18),
+
+                // Saved schedule summary box ("khung số giờ vừa set")
+                Container(
+                  key: const ValueKey('reminder-saved-summary'),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: borderCol),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(AppIcons.clock3, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              activeReminders.isEmpty
+                                  ? 'Chưa bật khung giờ nhắc nào'
+                                  : 'Khung giờ nhắc đã đặt (${activeReminders.length})',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      for (final r in local.reminders)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () =>
+                                _selectMeal(r.meal, local.reminders),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: r.enabled
+                                    ? theme.colorScheme.primary.withValues(
+                                        alpha: 0.12,
+                                      )
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: r.enabled
+                                      ? theme.colorScheme.primary.withValues(
+                                          alpha: 0.35,
+                                        )
+                                      : borderCol,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    '${(r.minute ~/ 60).toString().padLeft(2, '0')}:${(r.minute % 60).toString().padLeft(2, '0')}',
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: r.enabled
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      r.meal.label,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                  Switch.adaptive(
+                                    key: ValueKey('reminder-${r.meal.name}'),
+                                    value: r.enabled,
+                                    onChanged: busy
+                                        ? null
+                                        : (enabled) => act(
+                                            (_) => ref
+                                                .read(
+                                                  localWellnessProvider
+                                                      .notifier,
+                                                )
+                                                .saveReminders([
+                                                  for (final value
+                                                      in local.reminders)
+                                                    value.meal == r.meal
+                                                        ? MealReminder(
+                                                            r.meal,
+                                                            r.minute,
+                                                            enabled: enabled,
+                                                          )
+                                                        : value,
+                                                ]),
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 OutlinedButton(
                   key: const ValueKey('test-meal-reminder'),
                   onPressed: busy
@@ -335,8 +587,12 @@ class _ReminderPanelState extends WellnessPanelState<ReminderPanel> {
                         }),
                   child: const Text('Thử thông báo'),
                 ),
-                const Text(
-                  'Android có thể nhắc trễ khi tiết kiệm pin. Sau khi buộc dừng app, hãy mở lại để khôi phục lịch. Không yêu cầu quyền báo thức chính xác.',
+                const SizedBox(height: 8),
+                Text(
+                  'Nếu bữa đã được ghi nhận trong ngày, lời nhắc hôm đó sẽ tự bỏ qua.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             );
@@ -1244,6 +1500,10 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
     final uid = ref.read(authSessionProvider).value?.uid;
     final generation = _planSessionGeneration;
     if (uid == null || !_currentPlanSession(uid, generation)) return;
+    final preferences = await openMealPlanAiWizard(context);
+    if (preferences == null || !mounted || !_currentPlanSession(uid, generation)) {
+      return;
+    }
     final catalog = await ref.read(foodCatalogProvider.future);
     final profile = await ref
         .read(userProfileProvider.future)
@@ -1268,6 +1528,7 @@ class _MealPlannerPanelState extends WellnessPanelState<MealPlannerPanel> {
       diet: diet,
       avoidance: avoidance,
       goal: profile.healthGoal,
+      preferences: preferences,
     );
     final drafts = suggestion.drafts;
     if (drafts.isEmpty) {

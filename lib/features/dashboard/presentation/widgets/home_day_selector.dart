@@ -118,7 +118,8 @@ class HomeDaySelector extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final selected = DateUtils.isSameDay(day, date);
-    final enabled = !date.isAfter(today) && date.year >= 2020;
+    final maxDate = DateTime(today.year + 1, today.month, today.day);
+    final enabled = !date.isAfter(maxDate) && date.year >= 2020;
     final dateKey = localDateKey(date);
     final totals = dayTotals[dateKey];
     final dateLabel = DateFormat('EEEE, dd/MM/yyyy', 'vi').format(date);

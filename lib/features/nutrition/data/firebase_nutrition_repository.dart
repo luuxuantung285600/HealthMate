@@ -98,9 +98,11 @@ class FirebaseNutritionRepository implements NutritionRepository {
           .snapshots()
           .map((snapshot) {
             final serverIds = snapshot.docs.map((d) => d.id).toSet();
-            return [
-              for (final doc in snapshot.docs)
-                if (doc.data()['isActive'] != false)
+            final items = <FoodCatalogItem>[];
+            for (final doc in snapshot.docs) {
+              if (doc.data()['isActive'] == false) continue;
+              try {
+                items.add(
                   readCatalogFood(
                     doc.id,
                     doc.data(),
@@ -108,9 +110,17 @@ class FirebaseNutritionRepository implements NutritionRepository {
                     referenceFood: bundledById[doc.id],
                     ingredientCatalog: bundledById,
                   ),
-              for (final food in bundled)
-                if (!serverIds.contains(food.id)) food,
-            ]..sort(compareCatalogFoods);
+                );
+              } catch (_) {
+                final fallback = bundledById[doc.id];
+                if (fallback != null) items.add(fallback);
+              }
+            }
+            for (final food in bundled) {
+              if (!serverIds.contains(food.id)) items.add(food);
+            }
+            items.sort(compareCatalogFoods);
+            return items;
           });
     } on FirebaseException catch (error) {
       if (bundled.isEmpty) throw NutritionFailure.fromCode(error.code);

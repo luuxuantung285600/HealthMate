@@ -1,7 +1,19 @@
+import 'dart:ui';
+
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-/// Service quản lý barcode scanner
+/// Service quản lý barcode scanner (chỉ quét mã vạch sản phẩm 1D, bỏ qua QR quảng cáo).
 class BarcodeScannerService {
+  static const productFormats = <BarcodeFormat>[
+    BarcodeFormat.ean13,
+    BarcodeFormat.ean8,
+    BarcodeFormat.upcA,
+    BarcodeFormat.upcE,
+    BarcodeFormat.code128,
+    BarcodeFormat.code39,
+    BarcodeFormat.itf,
+  ];
+
   MobileScannerController? _controller;
 
   MobileScannerController getController() {
@@ -9,6 +21,8 @@ class BarcodeScannerService {
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
       torchEnabled: false,
+      formats: productFormats,
+      cameraResolution: const Size(1280, 720),
     );
     return _controller!;
   }

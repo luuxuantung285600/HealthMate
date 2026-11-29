@@ -9,6 +9,7 @@ import '../data/chat_assistant.dart';
 import '../data/cloudflare_chat_assistant.dart';
 import '../data/gemini_chat_assistant.dart';
 import '../domain/chat_data_reader.dart';
+import '../models/assistant_request.dart';
 import '../models/chat_models.dart';
 import 'chat_providers.dart';
 
@@ -28,7 +29,7 @@ final chatAssistantProvider = Provider<ChatAssistant>((ref) {
   if (endpoint.isEmpty) {
     return const GeminiChatAssistant();
   }
-  return CloudflareChatAssistant(
+  final cloudflare = CloudflareChatAssistant(
     endpoint: Uri.parse(endpoint),
     credentials: (expectedUid) async {
       void check() {
@@ -43,7 +44,9 @@ final chatAssistantProvider = Provider<ChatAssistant>((ref) {
       final user = FirebaseAuth.instance.currentUser!;
       final idToken = await user.getIdToken();
       check();
-      final appCheck = await FirebaseAppCheck.instance.getToken();
+      final appCheck = await FirebaseAppCheck.instance
+          .getToken()
+          .timeout(const Duration(seconds: 4));
       check();
       if (idToken == null || appCheck == null) {
         throw const ChatFailure('Chưa lấy được token bảo vệ ứng dụng.');
@@ -51,7 +54,52 @@ final chatAssistantProvider = Provider<ChatAssistant>((ref) {
       return ChatApiCredentials(idToken, appCheck);
     },
   );
+  if (!GeminiAiClient.isAvailable) return cloudflare;
+  return _FallbackChatAssistant(
+    primary: cloudflare,
+    fallback: const GeminiChatAssistant(),
+  );
 });
+
+class _FallbackChatAssistant implements ChatAssistant {
+  const _FallbackChatAssistant({
+    required this.primary,
+    required this.fallback,
+  });
+
+  final ChatAssistant primary;
+  final ChatAssistant fallback;
+
+  @override
+  Stream<String> reply(
+    AssistantConversation conversation, {
+    required String uid,
+    required bool Function() isCurrent,
+    required Future<List<ChatDataResult>> Function(List<ChatDataRequest>)
+    readData,
+  }) async* {
+    var emitted = false;
+    try {
+      await for (final chunk in primary.reply(
+        conversation,
+        uid: uid,
+        isCurrent: isCurrent,
+        readData: readData,
+      )) {
+        emitted = true;
+        yield chunk;
+      }
+    } catch (_) {
+      if (emitted || !isCurrent()) rethrow;
+      yield* fallback.reply(
+        conversation,
+        uid: uid,
+        isCurrent: isCurrent,
+        readData: readData,
+      );
+    }
+  }
+}
 
 final chatDataReaderProvider = Provider<ChatDataReader>(
   (ref) => ChatDataReader(

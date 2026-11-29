@@ -33,7 +33,9 @@ class HourlyMealTimeline extends StatelessWidget {
     final groups = groupMealsByHour(meals);
     Widget hour(MealHourGroup group) => _HourSection(
       group: group,
-      addAt: mealTimeForHour(day, group.hour, now),
+      addAt:
+          mealTimeForHour(day, group.hour, now) ??
+          DateTime(day.year, day.month, day.day, group.hour),
       onAdd: onAdd,
       onEdit: onEdit,
       onDelete: onDelete,
@@ -43,26 +45,7 @@ class HourlyMealTimeline extends StatelessWidget {
       key: const ValueKey('journal-hourly-timeline'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (meals.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text('Chưa ghi món trong ngày. Nhấn + ở giờ bạn đã ăn.'),
-          ),
-        if (groups.take(7).any((g) => g.meals.isNotEmpty)) ...[
-          for (final group in groups.take(7)) hour(group),
-        ] else
-          ExpansionTile(
-            key: ValueKey((
-              'journal-early-hours',
-              day.year,
-              day.month,
-              day.day,
-            )),
-            tilePadding: EdgeInsets.zero,
-            title: const Text('Giờ khuya và sáng sớm · 00:00–06:59'),
-            children: [for (final group in groups.take(7)) hour(group)],
-          ),
-        for (final group in groups.skip(7)) hour(group),
+        for (final group in groups) hour(group),
       ],
     );
   }
@@ -88,7 +71,6 @@ class _HourSection extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final label = '${group.hour.toString().padLeft(2, '0')}:00';
-    final future = addAt == null;
     final pillColor = isDark
         ? const Color(0xFF1C1B29)
         : theme.colorScheme.surfaceContainer;
@@ -140,10 +122,8 @@ class _HourSection extends StatelessWidget {
               const SizedBox(width: 10),
               IconButton.filledTonal(
                 key: ValueKey('add-meal-hour-${group.hour}'),
-                tooltip: future
-                    ? 'Chưa thể ghi món cho $label trong tương lai'
-                    : 'Thêm món lúc $label',
-                onPressed: future || onAdd == null
+                tooltip: 'Thêm món lúc $label',
+                onPressed: addAt == null || onAdd == null
                     ? null
                     : () => onAdd!(addAt!),
                 style: IconButton.styleFrom(

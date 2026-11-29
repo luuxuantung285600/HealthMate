@@ -813,4 +813,178 @@ void main() {
       expect(await offline.searchProducts('bánh quy'), isEmpty);
     },
   );
+
+  test(
+    'bundled VN barcode catalog resolves Nestlé Milo 180ml offline without network',
+    () async {
+      var networkCalls = 0;
+      final service = BarcodeProductService(
+        client: MockClient((_) async {
+          networkCalls++;
+          return http.Response('', 404);
+        }),
+      );
+      addTearDown(service.dispose);
+
+      final milo = await service.lookupBarcode('8934804025742');
+      expect(milo, isNotNull);
+      expect(networkCalls, 0);
+      expect(milo!.name, contains('Milo'));
+      expect(milo.source, 'HealthMate VN');
+      expect(milo.imageUrl, isNotNull);
+      expect(milo.imageUrl, startsWith('https://'));
+      expect(milo.basis, BarcodeNutritionBasis.per100ml);
+      expect(milo.servingSizeMl, 180);
+      expect(milo.nutrition, isNotNull);
+
+      final box = BarcodeMealSelection(
+        product: milo,
+        quantity: 180,
+      ).toSnapshot();
+      expect(box.quantityUnit, 'ml');
+      expect(box.nutrition.kcal, closeTo(110, 1.5));
+    },
+  );
+
+  test(
+    'live catalogLookup (Firestore food_catalog) and Search-a-licious API resolve barcodes',
+    () async {
+      final catalogService = BarcodeProductService(
+        catalogLookup: (code) async => code == '8939999000010'
+            ? const BarcodeProduct(
+                barcode: '8939999000010',
+                name: 'Sữa hạt Admin VN',
+                imageUrl: 'https://images.example/sua-hat.jpg',
+                servingSizeMl: 180,
+                basis: BarcodeNutritionBasis.per100ml,
+                source: 'HealthMate Catalog',
+                nutrition: NutritionTotals(
+                  kcal: 55,
+                  proteinG: 2.5,
+                  carbsG: 6,
+                  fatG: 2.2,
+                ),
+              )
+            : null,
+        client: MockClient((request) async {
+          if (request.url.host == 'search.openfoodfacts.org' &&
+              request.url.queryParameters['q'] == 'code:8939999000011') {
+            return http.Response(
+              jsonEncode({
+                'hits': [
+                  {
+                    'code': '8939999000011',
+                    'product_name_vi': 'Trà xanh Việt Nam 455ml',
+                    'brands': ['xx:C2'],
+                    'image_front_url': 'https://images.example/c2.jpg',
+                    'serving_quantity': 455,
+                    'serving_quantity_unit': 'ml',
+                    'nutriscore_data': {
+                      'components': {
+                        'negative': [
+                          {'id': 'energy', 'value': 125.52, 'unit': 'kJ'},
+                          {'id': 'sugars', 'value': 7.5, 'unit': 'g'},
+                        ],
+                        'positive': [
+                          {'id': 'proteins', 'value': 0, 'unit': 'g'},
+                        ],
+                      },
+                    },
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response('', 404);
+        }),
+      );
+      addTearDown(catalogService.dispose);
+
+      final fromCatalog = await catalogService.lookupBarcode('8939999000010');
+      expect(fromCatalog, isNotNull);
+      expect(fromCatalog!.source, 'HealthMate Catalog');
+      expect(fromCatalog.imageUrl, 'https://images.example/sua-hat.jpg');
+
+      final fromElastic = await catalogService.lookupBarcode('8939999000011');
+      expect(fromElastic, isNotNull);
+      expect(fromElastic!.name, 'Trà xanh Việt Nam 455ml');
+      expect(fromElastic.brand, 'C2');
+      expect(fromElastic.imageUrl, 'https://images.example/c2.jpg');
+      expect(fromElastic.servingSizeMl, 455);
+      expect(fromElastic.nutrition!.kcal, closeTo(30, 0.5));
+    },
+  );
+
+  test(
+    'OFF _serving-only product scales to per-100 and UPCitemdb acts as final fallback',
+    () async {
+      final seenUris = <Uri>[];
+      final service = BarcodeProductService(
+        client: MockClient((request) async {
+          seenUris.add(request.url);
+          if (request.url.path.contains('8939999000001')) {
+            return http.Response(
+              jsonEncode({
+                'status': 1,
+                'product': {
+                  'product_name_vi': 'Sữa thử nghiệm 180ml',
+                  'serving_quantity': 180,
+                  'serving_quantity_unit': 'ml',
+                  'nutriments': {
+                    'energy-kcal_serving': 110,
+                    'proteins_serving': 2.88,
+                    'carbohydrates_serving': 16.74,
+                    'fat_serving': 3.42,
+                  },
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.host == 'api.upcitemdb.com' &&
+              request.url.queryParameters['upc'] == '8939999000002') {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'title': 'Bánh quy bơ thử nghiệm',
+                    'brand': 'TestBrand',
+                    'images': ['https://images.example/cookie.jpg'],
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response('', 404);
+        }),
+      );
+      addTearDown(service.dispose);
+
+      final scaled = await service.lookupBarcode('8939999000001');
+      expect(scaled, isNotNull);
+      expect(
+        seenUris.any(
+          (u) =>
+              u.host == 'world.openfoodfacts.org' &&
+              u.queryParameters['product_type'] == 'all',
+        ),
+        isTrue,
+      );
+      expect(scaled!.servingSizeMl, 180);
+      expect(scaled.nutrition!.kcal, closeTo(61.11, 0.2));
+      expect(scaled.nutrition!.proteinG, closeTo(1.6, 0.05));
+
+      final upc = await service.lookupBarcode('8939999000002');
+      expect(upc, isNotNull);
+      expect(upc!.source, 'UPCitemdb');
+      expect(upc.name, 'Bánh quy bơ thử nghiệm');
+      expect(upc.brand, 'TestBrand');
+      expect(upc.imageUrl, 'https://images.example/cookie.jpg');
+    },
+  );
 }

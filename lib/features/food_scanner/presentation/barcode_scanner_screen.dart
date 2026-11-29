@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_icons.dart';
+import '../../food_library/presentation/create_custom_food_screen.dart';
+import '../../nutrition/models/nutrition_models.dart';
 import '../data/barcode_product_service.dart';
 import '../data/barcode_scanner_service.dart';
 import '../models/barcode_product_models.dart';
@@ -16,6 +19,8 @@ import '../providers/food_scanner_providers.dart';
 import 'barcode_product_detail_sheet.dart';
 
 enum WaoScanMode { barcode, foodPhoto }
+
+enum _NotFoundAction { scanLabelPhoto, createCustomFood, rescan }
 
 final barcodeMealScannerProvider =
     Provider<Future<BarcodeMealSelection?> Function(BuildContext)>(
@@ -48,7 +53,7 @@ class BarcodeScannerScreen extends ConsumerStatefulWidget {
 class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
     with SingleTickerProviderStateMixin {
   final _scannerService = BarcodeScannerService();
-  final _productService = BarcodeProductService();
+  late final BarcodeProductService _productService;
   final _imagePicker = ImagePicker();
   late final MobileScannerController _controller;
   late final AnimationController _laserController;
@@ -60,11 +65,89 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
   @override
   void initState() {
     super.initState();
+    _productService = BarcodeProductService(
+      catalogLookup: _lookupFirestoreCatalog,
+    );
     _controller = _scannerService.getController();
     _laserController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2000),
     )..repeat(reverse: true);
+  }
+
+  Future<BarcodeProduct?> _lookupFirestoreCatalog(String barcode) async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('food_catalog')
+          .where('barcode', isEqualTo: barcode)
+          .where('isActive', isEqualTo: true)
+          .limit(1)
+          .get()
+          .timeout(const Duration(seconds: 3));
+      if (snap.docs.isEmpty) return null;
+      final data = snap.docs.first.data();
+      final name = (data['name']?.toString() ?? '').trim();
+      final kcal = (data['kcalPer100g'] as num?)?.toDouble();
+      if (name.isEmpty || kcal == null) return null;
+
+      String? imageUrl;
+      final photo = data['photo'];
+      if (photo is Map && photo['mode'] == 'custom' && photo['url'] is String) {
+        imageUrl = (photo['url'] as String).trim();
+      }
+
+      final unit = (data['unit']?.toString() ?? '').toLowerCase().trim();
+      final servingBasis = (data['servingBasis']?.toString() ?? '')
+          .toLowerCase()
+          .trim();
+      final isMl = unit == 'ml' || servingBasis.contains('ml');
+      final servingVal = (data['servingGrams'] as num?)?.toDouble();
+      final validServing = servingVal != null && servingVal > 0 && servingVal <= 2000
+          ? servingVal
+          : null;
+
+      final extras = <String, double>{};
+      final rawExtras = data['extraNutrientsPer100g'];
+      if (rawExtras is Map) {
+        for (final entry in rawExtras.entries) {
+          if (entry.key is String && entry.value is num) {
+            extras[entry.key as String] = (entry.value as num).toDouble();
+          }
+        }
+      }
+
+      final protein = (data['proteinGPer100g'] as num?)?.toDouble();
+      final carbs = (data['carbsGPer100g'] as num?)?.toDouble();
+      final fat = (data['fatGPer100g'] as num?)?.toDouble();
+      final fiber = (data['fiberGPer100g'] as num?)?.toDouble();
+      final sourceLabel = (data['sourceLabel']?.toString() ?? '').trim();
+
+      return BarcodeProduct(
+        barcode: barcode,
+        name: name,
+        imageUrl: imageUrl != null && imageUrl.isNotEmpty ? imageUrl : null,
+        nutrition: NutritionTotals(
+          kcal: kcal,
+          proteinG: protein ?? 0,
+          carbsG: carbs ?? 0,
+          fatG: fat ?? 0,
+          fiberG: fiber ?? 0,
+          proteinKnown: protein != null,
+          carbsKnown: carbs != null,
+          fatKnown: fat != null,
+          fiberKnown: fiber != null,
+          extraNutrients: extras,
+        ),
+        servingSizeG: isMl ? null : validServing,
+        servingSizeMl: isMl ? validServing : null,
+        basis: isMl
+            ? BarcodeNutritionBasis.per100ml
+            : BarcodeNutritionBasis.per100g,
+        source: sourceLabel.isNotEmpty ? sourceLabel : 'HealthMate Catalog',
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -73,6 +156,169 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
     _scannerService.dispose();
     _productService.dispose();
     super.dispose();
+  }
+
+  Future<_NotFoundAction?> _showNotFoundSheet(String barcode) {
+    return showModalBottomSheet<_NotFoundAction>(
+      context: context,
+      backgroundColor: const Color(0xFF181726),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Chưa có dữ liệu mã vạch này',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Mã "$barcode" chưa có trong kho dữ liệu. Bạn có thể chụp bảng dinh dưỡng bằng AI hoặc tạo món mới trong 15 giây.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                key: const ValueKey('scanner-not-found-ai-photo'),
+                onPressed: () =>
+                    Navigator.pop(ctx, _NotFoundAction.scanLabelPhoto),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF9C72FF),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(AppIcons.camera, size: 20),
+                label: const Text(
+                  'Chụp bảng dinh dưỡng (AI)',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('scanner-not-found-create-food'),
+                onPressed: () =>
+                    Navigator.pop(ctx, _NotFoundAction.createCustomFood),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.2),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(AppIcons.plus, size: 20),
+                label: const Text(
+                  'Tạo thực phẩm mới',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, _NotFoundAction.rescan),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white.withValues(alpha: 0.7),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                child: const Text(
+                  'Quét lại',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showManualBarcodeDialog() async {
+    if (_isProcessing) return;
+    final inputController = TextEditingController();
+    String? errorText;
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Nhập mã vạch thủ công'),
+          content: TextField(
+            controller: inputController,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              hintText: 'Ví dụ: 8934804025742',
+              errorText: errorText,
+            ),
+            onSubmitted: (_) {
+              final cleaned = inputController.text.replaceAll(
+                RegExp(r'\s+'),
+                '',
+              );
+              if (!_productBarcodePattern.hasMatch(cleaned)) {
+                setDialogState(
+                  () => errorText = 'Nhập mã vạch gồm 8–14 chữ số.',
+                );
+                return;
+              }
+              Navigator.pop(ctx, cleaned);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final cleaned = inputController.text.replaceAll(
+                  RegExp(r'\s+'),
+                  '',
+                );
+                if (!_productBarcodePattern.hasMatch(cleaned)) {
+                  setDialogState(
+                    () => errorText = 'Nhập mã vạch gồm 8–14 chữ số.',
+                  );
+                  return;
+                }
+                Navigator.pop(ctx, cleaned);
+              },
+              child: const Text('Tra cứu'),
+            ),
+          ],
+        ),
+      ),
+    );
+    inputController.dispose();
+    if (entered != null && entered.isNotEmpty && mounted) {
+      await _handleBarcodeValue(entered);
+    }
   }
 
   Future<void> _toggleTorch() async {
@@ -118,21 +364,21 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
         await _openResult(product);
         if (!mounted) return;
       } else {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Không tìm thấy sản phẩm'),
-            content: Text(
-              'Mã vạch "$barcode" chưa có trong cơ sở dữ liệu. Bạn có thể quét lại hoặc thử chọn ảnh khác.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Quét lại'),
-              ),
-            ],
-          ),
-        );
+        final action = await _showNotFoundSheet(barcode);
+        if (!mounted) return;
+        if (action == _NotFoundAction.scanLabelPhoto) {
+          setState(() => _isProcessing = false);
+          await _captureFoodPhoto();
+          return;
+        }
+        if (action == _NotFoundAction.createCustomFood) {
+          setState(() => _isProcessing = false);
+          await openCreateCustomFoodScreen(
+            context,
+            logTime: widget.initialTime,
+          );
+          return;
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -166,10 +412,31 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
     }
   }
 
+  static final _productBarcodePattern = RegExp(r'^\d{8,14}$');
+
+  String? _extractProductBarcode(BarcodeCapture capture) {
+    for (final b in capture.barcodes) {
+      if (b.format == BarcodeFormat.qrCode ||
+          b.format == BarcodeFormat.aztec ||
+          b.format == BarcodeFormat.dataMatrix ||
+          b.format == BarcodeFormat.pdf417) {
+        continue;
+      }
+      final raw = b.rawValue?.trim();
+      if (raw == null || raw.isEmpty) continue;
+      if (raw.startsWith('http://') || raw.startsWith('https://')) continue;
+      final digitsOnly = raw.replaceAll(RegExp(r'\s+'), '');
+      if (_productBarcodePattern.hasMatch(digitsOnly)) {
+        return digitsOnly;
+      }
+    }
+    return null;
+  }
+
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (widget.mode != WaoScanMode.barcode || _isProcessing) return;
-    final barcode = capture.barcodes.firstOrNull?.rawValue;
-    if (barcode == null || barcode.isEmpty || _lastScanned == barcode) return;
+    final barcode = _extractProductBarcode(capture);
+    if (barcode == null || _lastScanned == barcode) return;
     await _handleBarcodeValue(barcode);
   }
 
@@ -208,7 +475,7 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
         }
         await sub.cancel();
         sub = null;
-        final code = capture?.barcodes.firstOrNull?.rawValue;
+        final code = capture == null ? null : _extractProductBarcode(capture);
         if (!mounted) return;
         if (code != null && code.isNotEmpty) {
           await _handleBarcodeValue(code);
@@ -333,6 +600,13 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
           ),
         ),
         actions: [
+          if (isBarcode)
+            IconButton(
+              key: const ValueKey('scanner-manual-barcode'),
+              onPressed: _isProcessing ? null : _showManualBarcodeDialog,
+              icon: const Icon(AppIcons.filePenLine, color: Colors.white),
+              tooltip: 'Nhập mã vạch thủ công',
+            ),
           IconButton(
             onPressed: _isProcessing ? null : _toggleTorch,
             icon: Icon(

@@ -6,6 +6,35 @@ import '../../nutrition_targets/models/nutrition_target.dart';
 import '../../profile/models/health_goal.dart';
 import 'wellness_models.dart';
 
+class MealPlanPreferences {
+  const MealPlanPreferences({
+    this.macroMode = 'balanced',
+    this.eatingStyle = 'flexible',
+    this.cookingMode = 'fresh_each',
+    this.prepTime = 'quick',
+    this.budgetTier = 'standard',
+    this.allergies = const {},
+    this.preferredProteins = const {},
+    this.selectedMeals = const {
+      MealType.breakfast,
+      MealType.lunch,
+      MealType.dinner,
+      MealType.snack,
+    },
+    this.daysCount = 7,
+  });
+
+  final String macroMode; // 'low_carb_high_protein', 'balanced', 'keto'
+  final String eatingStyle; // 'traditional', 'flexible'
+  final String cookingMode; // 'cook_once', 'remix', 'fresh_each'
+  final String prepTime; // 'quick', 'medium', 'elaborate'
+  final String budgetTier; // 'budget', 'standard', 'premium'
+  final Set<String> allergies;
+  final Set<String> preferredProteins;
+  final Set<MealType> selectedMeals;
+  final int daysCount;
+}
+
 class MealPlanSuggestion {
   const MealPlanSuggestion(this.drafts, this.summaries);
   final List<MealDraft> drafts;
@@ -211,20 +240,67 @@ MealPlanSuggestion suggestMealPlan({
   FoodDietPreference diet = FoodDietPreference.general,
   FoodAvoidance avoidance = const FoodAvoidance.none(),
   HealthGoal? goal,
+  MealPlanPreferences? preferences,
 }) {
-  final mains = _eligibleMains(catalog, diet, avoidance, goal);
+  final mergedAvoidance = preferences != null && preferences.allergies.isNotEmpty
+      ? FoodAvoidance.fromText(
+          [
+            ...avoidance.terms,
+            ...preferences.allergies,
+          ].join(', '),
+        )
+      : avoidance;
+  final mains = _eligibleMains(catalog, diet, mergedAvoidance, goal);
   if (mains.isEmpty) {
     throw const FormatException(
       'Chưa đủ món có thành phần/khẩu phần phù hợp để gợi ý.',
     );
   }
-  final sides = _eligibleSides(catalog, diet, avoidance, goal);
+  final sides = _eligibleSides(catalog, diet, mergedAvoidance, goal);
   final drafts = <MealDraft>[];
   final summaries = <MealPlanDaySummary>[];
   final shares = GoalMealStrategy.forGoal(goal).shares;
   final usedMainIds = <String>{};
+  final daysCount = (preferences?.daysCount ?? 7).clamp(1, 7);
+  final activeMeals = preferences != null && preferences.selectedMeals.isNotEmpty
+      ? preferences.selectedMeals
+      : shares.keys.toSet();
 
-  for (var day = 0; day < 7; day++) {
+  // Score adjustment for AI wizard preferences (macro mode, eating style, protein sources)
+  double preferenceScore(FoodCatalogItem f) {
+    if (preferences == null) return 0;
+    var bonus = 0.0;
+    final n = f.nutritionPer100g;
+    final kcal = n.kcal <= 0 ? 1.0 : n.kcal;
+    final lower = f.name.toLowerCase();
+
+    if (preferences.macroMode == 'low_carb_high_protein') {
+      bonus += (n.proteinG / kcal * 100) * 1.5 - (n.carbsG / kcal * 100) * 0.6;
+    } else if (preferences.macroMode == 'keto') {
+      bonus += (n.fatG / kcal * 100) * 1.5 - (n.carbsG / kcal * 100) * 1.8;
+    }
+    if (preferences.eatingStyle == 'traditional' && lower.contains('cơm')) {
+      bonus += 8.0;
+    }
+    for (final p in preferences.preferredProteins) {
+      final keyword = switch (p) {
+        'Thịt bò' => 'bò',
+        'Thịt heo' => 'heo',
+        'Thịt gà' => 'gà',
+        'Hải sản' => 'tôm',
+        'Cá' => 'cá',
+        'Trứng' => 'trứng',
+        'Sữa' => 'sữa',
+        'Đậu và hạt' => 'đậu',
+        'Thịt dê và cừu' => 'dê',
+        _ => p.toLowerCase(),
+      };
+      if (lower.contains(keyword)) bonus += 10.0;
+    }
+    return bonus;
+  }
+
+  for (var day = 0; day < daysCount; day++) {
     final date = DateTime(start.year, start.month, start.day + day);
     final key = localDateKey(date);
     final fixed = existing.where((p) => localDateKey(p.date) == key).toList();
@@ -236,10 +312,12 @@ MealPlanSuggestion suggestMealPlan({
       );
     }
     final missing = shares.keys
+        .where((type) => activeMeals.contains(type))
         .where((type) => !fixed.any((p) => p.type == type))
         .toList();
     final shareTotal = missing.fold(0.0, (sum, t) => sum + shares[t]!);
     final dayDrafts = <MealDraft>[];
+    String? dayBatchMainId;
     for (final type in missing) {
       if (target != null && fixedKcal >= target) continue;
       final preferred = mains
@@ -247,6 +325,8 @@ MealPlanSuggestion suggestMealPlan({
             (f) => type == MealType.breakfast
                 ? RegExp('^(phở|bún|cháo|bánh mì|xôi|hủ tiếu|bánh cuốn|mì)')
                     .hasMatch(f.name.toLowerCase())
+                : preferences?.eatingStyle == 'traditional'
+                ? RegExp('^cơm|thịt|cá|gà|đậu').hasMatch(f.name.toLowerCase())
                 : RegExp('^cơm|^bún|^phở|^mì|gà|cá|thịt|đậu')
                     .hasMatch(f.name.toLowerCase()),
           )
@@ -254,12 +334,27 @@ MealPlanSuggestion suggestMealPlan({
       final basePool = type == MealType.snack && sides.isNotEmpty
           ? sides
           : (preferred.isEmpty ? mains : preferred);
-      // Prefer dishes not yet picked earlier in the 7-day plan for variety.
-      final freshPool = basePool
-          .where((f) => !usedMainIds.contains(f.id))
-          .toList();
-      final pool = freshPool.isNotEmpty ? freshPool : basePool;
-      final offset = goal == null ? day % pool.length : (day * 2) % pool.length;
+      if (preferences != null) {
+        basePool.sort(
+          (a, b) => preferenceScore(b).compareTo(preferenceScore(a)),
+        );
+      }
+      // If "Nấu một lần, dùng cả ngày", reuse lunch dish for dinner on the same day.
+      List<FoodCatalogItem> pool;
+      if (preferences?.cookingMode == 'cook_once' &&
+          dayBatchMainId != null &&
+          (type == MealType.lunch || type == MealType.dinner)) {
+        final batch = basePool.where((f) => f.id == dayBatchMainId).toList();
+        pool = batch.isNotEmpty ? batch : basePool;
+      } else {
+        final freshPool = basePool
+            .where((f) => !usedMainIds.contains(f.id))
+            .toList();
+        pool = freshPool.isNotEmpty ? freshPool : basePool;
+      }
+      final offset = preferences != null
+          ? 0
+          : (goal == null ? day % pool.length : (day * 2) % pool.length);
       final ordered = [
         ...pool.skip(offset),
         ...pool.take(offset),
@@ -277,6 +372,9 @@ MealPlanSuggestion suggestMealPlan({
           : _fitMeal(ordered, sides, desired);
       if (items.isNotEmpty) {
         usedMainIds.add(items.first.foodId);
+        if (type == MealType.lunch || type == MealType.breakfast) {
+          dayBatchMainId ??= items.first.foodId;
+        }
       }
       dayDrafts.add(
         MealDraft(

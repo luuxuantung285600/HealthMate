@@ -6,10 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/widgets/feature_page.dart';
-import '../../../core/widgets/confirmed_save.dart';
+import '../../../core/widgets/profile_avatar.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../../shared/providers/local_clock_provider.dart';
-import '../../data_export/presentation/journal_export_dialog.dart';
 import '../../weekly_reflection/presentation/weekly_reflection_card.dart';
 import '../../weekly_reflection/providers/weekly_reflection_providers.dart';
 import '../../weekly_reflection/models/weekly_reflection.dart';
@@ -20,6 +19,7 @@ import '../../reports/models/period_report.dart';
 import '../../reports/providers/report_providers.dart';
 import '../../../core/utils/local_date_key.dart';
 import 'progress_overview.dart';
+import 'progress_stat_shortcuts.dart';
 import 'week_comparison_card.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/router/app_routes.dart';
@@ -50,23 +50,6 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     final monday = weekStart(today);
     final start = DateTime(monday.year, monday.month, monday.day + _offset * 7);
     final end = DateTime(start.year, start.month, start.day + 6);
-    final exportRange = _mode == 'year'
-        ? ReportRange.year(selectedYear, today)
-        : _mode == 'custom'
-        ? _customRange
-        : weekly
-        ? ReportRange.inclusive(
-            start,
-            end.isAfter(localDateOnly(today)) ? today : end,
-          )
-        : ReportRange(
-            DateTime(
-              today.year,
-              today.month,
-              today.day + 1 + _days * _periodOffset,
-            ),
-            _days,
-          );
     final theme = Theme.of(context);
     final state = weekly && !_details
         ? ref.watch(weeklyLogsProvider(start))
@@ -171,48 +154,20 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     return TrackingPage(
       key: const ValueKey('progress-screen'),
       showProfileAvatar: false,
+      headerHeight: 56,
       header: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(
-            child: Text(
-              'Tiến độ',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ),
-          IconButton(
-            key: const ValueKey('progress-export'),
-            tooltip: 'Xuất nhật ký CSV',
-            onPressed: () => showDialog<void>(
-              context: context,
-              barrierDismissible: false,
-              builder: (_) => AccountBoundDialog(
-                child: JournalExportDialog(initialRange: exportRange),
-              ),
-            ),
-            style: IconButton.styleFrom(
-              backgroundColor: theme.brightness == Brightness.dark
-                  ? const Color(0xFF1F222E)
-                  : const Color(0xFFEFEFF4),
-              foregroundColor: theme.colorScheme.onSurface,
-              minimumSize: const Size(40, 40),
-              fixedSize: const Size(40, 40),
-              padding: EdgeInsets.zero,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            icon: const Icon(AppIcons.download, size: 19),
-          ),
+          Expanded(child: underlineTabs),
+          const SizedBox(width: 10),
+          const ProfileAvatar(size: 40),
         ],
       ),
       children: [
-        underlineTabs,
-        const SizedBox(height: 12),
+        if (weekly && _tab == 0) ...[
+          const ProgressStatShortcutsRow(),
+          const SizedBox(height: 12),
+        ],
         if (!weekly || _tab != 0) ...[
           AppInsetPanel(
             padding: const EdgeInsets.all(6),

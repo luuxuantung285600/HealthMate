@@ -12,8 +12,8 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/config/app_feature_flags.dart';
 import '../../../core/utils/local_date_key.dart';
-import '../../../core/widgets/feature_page.dart';
 import '../../../core/widgets/confirmed_save.dart';
+import '../../../core/widgets/profile_avatar.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../activity/models/activity_log.dart';
 import '../../activity/presentation/activity_log_dialog.dart';
@@ -237,11 +237,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     WidgetRef ref,
     DateTime selectedDate,
   ) async {
+    final now = localDateOnly(ref.read(currentLocalTimeProvider)());
+    final maxDate = DateTime(now.year + 1, now.month, now.day);
     final date = await showDatePicker(
       context: context,
-      initialDate: selectedDate,
+      initialDate: selectedDate.isAfter(maxDate) ? maxDate : selectedDate,
       firstDate: DateTime(2020),
-      lastDate: ref.read(currentLocalTimeProvider)(),
+      lastDate: maxDate,
       helpText: 'Ngày nhật ký',
     );
     if (date != null) ref.read(journalDateProvider.notifier).select(date);
@@ -309,76 +311,42 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
       });
     });
 
-    final page = FeaturePage(
-      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      headerGap: 19,
-      showProfileAvatar: true,
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final page = CustomScrollView(
       key: const ValueKey('journal-screen'),
-      title: 'Nhật ký',
-      headerAction: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: const ValueKey('open-meal-drafts'),
-            tooltip: 'Bản nháp bữa ăn',
-            onPressed: () => openJournalMealForm(
-              context,
-              ref,
-              catalog,
-              initialConsumedAt: _timeOnSelectedDate(selectedDate),
-            ),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF1F222E)
-                  : const Color(0xFFEFEFF4),
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              minimumSize: const Size(40, 40),
-              fixedSize: const Size(40, 40),
-              padding: EdgeInsets.zero,
-              shape: const CircleBorder(),
-            ),
-            icon: const Icon(AppIcons.filePenLine, size: 19),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            key: const ValueKey('journal-add-meal'),
-            tooltip: 'Thêm bữa ăn',
-            onPressed: action.isLoading
-                ? null
-                : () => openJournalMealForm(
-                    context,
-                    ref,
-                    catalog,
-                    initialConsumedAt: _timeOnSelectedDate(selectedDate),
-                  ),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF8B5CF6)
-                  : const Color(0xFF7C4DFF),
-              foregroundColor: Colors.white,
-              minimumSize: const Size(48, 48),
-              fixedSize: const Size(48, 48),
-              padding: EdgeInsets.zero,
-              shape: const CircleBorder(),
-            ),
-            icon: const Icon(AppIcons.plusBold, size: 20),
-          ),
-        ],
-      ),
-      subtitle: '',
-      compactHeader: true,
-      children: [
-        JournalDateSelector(
-          date: selectedDate,
-          onPrevious: ref.read(journalDateProvider.notifier).previousDay,
-          onNext:
-              selectedDate.isBefore(
-                localDateOnly(ref.watch(localClockProvider)),
-              )
-              ? ref.read(journalDateProvider.notifier).nextDay
-              : null,
-          onPick: () => _pickJournalDate(context, ref, selectedDate),
-        ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSpacing.contentWidth,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20, 10, 20, 24 + bottomInset),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      JournalDateSelector(
+                        date: selectedDate,
+                        onPrevious: ref
+                            .read(journalDateProvider.notifier)
+                            .previousDay,
+                        onNext:
+                            selectedDate.isBefore(
+                              DateTime(
+                                ref.watch(localClockProvider).year + 1,
+                                ref.watch(localClockProvider).month,
+                                ref.watch(localClockProvider).day,
+                              ),
+                            )
+                            ? ref.read(journalDateProvider.notifier).nextDay
+                            : null,
+                        onPick: () =>
+                            _pickJournalDate(context, ref, selectedDate),
+                        trailing: const ProfileAvatar(size: 38),
+                      ),
         if (!DateUtils.isSameDay(selectedDate, ref.watch(localClockProvider)))
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -403,82 +371,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
           day: selectedDate,
           meals: mealsState,
           compact: true,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Builder(
-          builder: (ctx) {
-            final theme = Theme.of(ctx);
-            final isDark = theme.brightness == Brightness.dark;
-            final profile = ref.watch(userProfileProvider).value;
-            final strategy = GoalMealStrategy.forGoal(profile?.healthGoal);
-            final accent = isDark
-                ? const Color(0xFFA78BFA)
-                : const Color(0xFF7C4DFF);
-            return InkWell(
-              key: const ValueKey('open-goal-meal-plan'),
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => ctx.push('${AppRoutes.wellness}?tab=1'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF171A24) : Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF282D3D)
-                        : const Color(0xFFE6E8F0),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(AppIcons.utensils, color: accent, size: 19),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strategy.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            strategy.badge,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      AppIcons.chevronRight,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
         ),
         const SizedBox(height: AppSpacing.sm),
         MealLogSection(
@@ -621,6 +513,89 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                     .clearError,
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Builder(
+          builder: (ctx) {
+            final theme = Theme.of(ctx);
+            final isDark = theme.brightness == Brightness.dark;
+            final profile = ref.watch(userProfileProvider).value;
+            final strategy = GoalMealStrategy.forGoal(profile?.healthGoal);
+            final accent = isDark
+                ? const Color(0xFFA78BFA)
+                : const Color(0xFF7C4DFF);
+            return InkWell(
+              key: const ValueKey('open-goal-meal-plan'),
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => ctx.push('${AppRoutes.wellness}?tab=1'),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF171A24) : Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF282D3D)
+                        : const Color(0xFFE6E8F0),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(AppIcons.utensils, color: accent, size: 19),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strategy.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            strategy.badge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      AppIcons.chevronRight,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ],

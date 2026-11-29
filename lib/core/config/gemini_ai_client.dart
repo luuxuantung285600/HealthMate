@@ -19,7 +19,7 @@ abstract final class GeminiAiClient {
 
   static const chatModel = String.fromEnvironment(
     'HEALTHMATE_CHAT_MODEL',
-    defaultValue: 'gemini-3.5-flash-lite',
+    defaultValue: 'gemini-2.5-flash',
   );
 
   static bool get isAvailable => apiKey.isNotEmpty || Firebase.apps.isNotEmpty;

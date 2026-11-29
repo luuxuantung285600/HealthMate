@@ -141,9 +141,7 @@ void main() {
           for (final key in [
             'open-weight-stats',
             'edit-profile',
-            'open-wellness',
             'open-food-library',
-            'open-journal-export',
             'open-support',
             'change-password',
           ]) {

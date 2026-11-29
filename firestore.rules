@@ -1233,7 +1233,7 @@ service cloud.firestore {
               : created==request.time,
             d.updatedAt==request.time,
             d.mealType.matches('^(breakfast|lunch|dinner|snack)$'),
-            d.consumedAt <= request.time + duration.value(5, 'm'),
+            d.consumedAt <= request.time + duration.value(400, 'd'),
             validDateKeyAndTimezone(d, d.consumedAt),
             (v==5 ? validEnrichedItems(items) : v==2 ? validMealItems(items) : validFlexibleItems(items,p!=null && c!=null && f!=null)),
             math.abs(k-10000)<=10000,

@@ -45,21 +45,19 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  DateTime? _selected;
   bool _opening = false;
   bool _sleepBusy = false;
   void _selectDay(DateTime date) {
-    final day = localDateOnly(date);
-    setState(() => _selected = day);
-    ref.read(journalDateProvider.notifier).select(day);
+    ref.read(journalDateProvider.notifier).select(localDateOnly(date));
   }
 
   Future<void> _chooseDay(DateTime day, DateTime today) async {
+    final maxDate = DateTime(today.year + 1, today.month, today.day);
     final selected = await showDatePicker(
       context: context,
-      initialDate: day,
+      initialDate: day.isAfter(maxDate) ? maxDate : day,
       firstDate: DateTime(2020),
-      lastDate: today,
+      lastDate: maxDate,
       helpText: 'Chọn ngày theo dõi',
       builder: (context, child) =>
           Theme(data: HomePalette.of(this.context), child: child!),
@@ -211,16 +209,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
     final today = ref.watch(dashboardTodayProvider);
-    final day = _selected ?? today;
+    final day = ref.watch(journalDateProvider);
     final previous = DateTime(day.year, day.month, day.day - 1);
     final key = localDateKey(day);
-    if (localDateKey(ref.read(journalDateProvider)) != key) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && TickerMode.valuesOf(context).enabled) {
-          ref.read(journalDateProvider.notifier).select(day);
-        }
-      });
-    }
     final previousMeals = ref.watch(mealLogsProvider(previous));
     final mealsState = ref.watch(mealLogsProvider(day));
     final waterState = ref.watch(waterLogsProvider(key));
@@ -351,13 +342,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const ProfileAvatar(size: 40),
-              const SizedBox(width: 10),
               _TodayCalendarButton(
                 key: const ValueKey('today-date-picker'),
                 dayNumber: today.day,
                 onTap: () => _chooseDay(day, today),
               ),
+              const SizedBox(width: 10),
+              const ProfileAvatar(size: 40),
             ],
           ),
         ],

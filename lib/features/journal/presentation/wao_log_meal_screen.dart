@@ -16,6 +16,9 @@ import '../../food_scanner/models/barcode_product_models.dart';
 import '../../food_scanner/presentation/barcode_product_detail_sheet.dart';
 import '../../food_scanner/presentation/barcode_scanner_screen.dart';
 import '../../food_scanner/providers/food_scanner_providers.dart';
+import '../../nutrition/data/bundled_food_photos.dart';
+import '../../nutrition/data/bundled_vietnamese_foods.dart';
+import '../../nutrition/models/nutrition_failure.dart';
 import '../../nutrition/models/nutrition_models.dart';
 import '../../nutrition/presentation/food_photo_thumbnail.dart';
 import '../../nutrition/providers/nutrition_providers.dart';
@@ -55,10 +58,13 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
   int _onlineSearchGeneration = 0;
   bool _onlineSearching = false;
   List<BarcodeProduct> _onlineProducts = const [];
+  List<FoodCatalogItem> _onlineUsdaFoods = const [];
+  List<FoodCatalogItem> _bundledFallbackFoods = const [];
 
   @override
   void initState() {
     super.initState();
+    _loadBundledFallback();
     final now = DateTime.now();
     final fallbackDay = ref.read(journalDateProvider);
     _selectedTime =
@@ -72,6 +78,15 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
         );
     _tab = widget.initialTab.clamp(0, 2);
     _searchController = TextEditingController();
+  }
+
+  Future<void> _loadBundledFallback() async {
+    try {
+      final foods = await loadBundledVietnameseFoods();
+      if (mounted && foods.isNotEmpty) {
+        setState(() => _bundledFallbackFoods = foods);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -90,6 +105,7 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
         _query = value;
         _onlineSearching = false;
         _onlineProducts = const [];
+        _onlineUsdaFoods = const [];
       });
       return;
     }
@@ -98,13 +114,21 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
       _onlineSearching = true;
     });
     _onlineSearchDebounce = Timer(const Duration(milliseconds: 450), () async {
-      final results = await ref
+      final productFuture = ref
           .read(barcodeProductServiceProvider)
-          .searchProducts(trimmed);
+          .searchProducts(trimmed)
+          .catchError((_) => const <BarcodeProduct>[]);
+      final usdaFuture = ref
+          .read(unifiedFoodSearchProvider)
+          .search(query: trimmed, firestoreCatalog: const [], limit: 15)
+          .then((outcome) => outcome.results.map((r) => r.food).toList())
+          .catchError((_) => const <FoodCatalogItem>[]);
+      final combined = await Future.wait([productFuture, usdaFuture]);
       if (!mounted || gen != _onlineSearchGeneration) return;
       setState(() {
         _onlineSearching = false;
-        _onlineProducts = results;
+        _onlineProducts = combined[0] as List<BarcodeProduct>;
+        _onlineUsdaFoods = combined[1] as List<FoodCatalogItem>;
       });
     });
   }
@@ -185,6 +209,7 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
     final mealType = !_userChangedTime && widget.initialMealType != null
         ? widget.initialMealType!
         : autoMealTypeForTime(_selectedTime);
+
     // Keep a stable operationId across retries of the same meal attempt so a
     // dropped response never creates a duplicate meal on retry.
     final opKey =
@@ -218,9 +243,13 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chưa thể lưu món ăn. Vui lòng thử lại.')),
-      );
+      final err = ref.read(nutritionControllerProvider).error;
+      final message = err is NutritionFailure
+          ? err.message
+          : 'Chưa thể lưu món ăn. Vui lòng thử lại.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -236,11 +265,33 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
     );
   }
 
+  static String _foldVietnamese(String input) {
+    const from =
+        'àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ';
+    const to =
+        'aaaaaaaaaaaaaaaaadeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy';
+    final lower = input.toLowerCase();
+    final sb = StringBuffer();
+    for (var i = 0; i < lower.length; i++) {
+      final ch = lower[i];
+      final idx = from.indexOf(ch);
+      sb.write(idx >= 0 ? to[idx] : ch);
+    }
+    return sb.toString();
+  }
+
   bool _matchesQuery(String name, List<String> alternates) {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return true;
-    if (name.toLowerCase().contains(q)) return true;
-    return alternates.any((a) => a.toLowerCase().contains(q));
+    final foldedQ = _foldVietnamese(q);
+    if (name.toLowerCase().contains(q) ||
+        _foldVietnamese(name).contains(foldedQ)) {
+      return true;
+    }
+    return alternates.any(
+      (a) =>
+          a.toLowerCase().contains(q) || _foldVietnamese(a).contains(foldedQ),
+    );
   }
 
   @override
@@ -262,8 +313,13 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
     );
     final favoritesAsync = ref.watch(favoriteFoodsProvider(100));
 
-    // Use foodCatalogProvider directly so admin-hidden foods are never surfaced.
-    final allCatalogFoods = catalogAsync.value ?? const <FoodCatalogItem>[];
+    // Use foodCatalogProvider when ready; fall back to bundled catalog so
+    // all 1,600+ foods are always searchable even while Firestore syncs.
+    final liveCatalog = catalogAsync.value;
+    final allCatalogFoods =
+        (liveCatalog != null && liveCatalog.isNotEmpty)
+        ? liveCatalog
+        : _bundledFallbackFoods;
     final personalFoods = (personalAsync.value?.items ?? const <LibraryEntry>[])
         .whereType<PersonalFood>()
         .map((e) => e.asFood())
@@ -529,104 +585,178 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
         .where(
           (f) => !recentIds.contains(f.id) && _matchesQuery(f.name, f.alternateNames),
         )
-        .toList();
+        .toList()
+      ..sort((a, b) {
+        final aHas =
+            (a.photoMode == 'custom' && a.photo != null) ||
+            (a.photoMode != 'hidden' && findFoodPhoto(a.id, a.name) != null);
+        final bHas =
+            (b.photoMode == 'custom' && b.photo != null) ||
+            (b.photoMode != 'hidden' && findFoodPhoto(b.id, b.name) != null);
+        if (aHas != bHas) return aHas ? -1 : 1;
+        return 0;
+      });
+    final sortedOnlineProducts = [..._onlineProducts]
+      ..sort((a, b) {
+        final aHas = a.imageUrl != null && a.imageUrl!.isNotEmpty;
+        final bHas = b.imageUrl != null && b.imageUrl!.isNotEmpty;
+        if (aHas != bHas) return aHas ? -1 : 1;
+        return 0;
+      });
+    final catalogIds = {
+      ...recentIds,
+      for (final f in filteredCatalog) f.id,
+    };
+    final extraUsdaFoods = _onlineUsdaFoods
+        .where((f) => !catalogIds.contains(f.id))
+        .toList(growable: false);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      children: [
-        _buildQuickScanRow(tileBg),
-        const SizedBox(height: 16),
-        for (final item in filteredRecent) ...[
-          _WaoFoodRowCard(
-            cardBg: cardBg,
-            foodId: item.foodId,
-            name: item.name,
-            subtitle:
-                'Khẩu phần · ${foodNumber(item.grams > 0 ? item.grams : (item.quantityValue ?? 100))} ${item.quantityUnit} · ${foodNumber(item.nutrition.kcal)} kcal',
-            proteinG: item.nutrition.proteinG,
-            carbsG: item.nutrition.carbsG,
-            fatG: item.nutrition.fatG,
-            onTap: () => _openSnapshotDetail(item),
-            onQuickAdd: () => _saveSnapshot(item),
-          ),
-          const SizedBox(height: 12),
-        ],
-        for (final food in filteredCatalog) ...[
-          _WaoFoodRowCard(
-            cardBg: cardBg,
-            foodId: food.id,
-            name: food.name,
-            subtitle: _catalogSubtitle(food),
-            proteinG: _servingNutrition(food).proteinG,
-            carbsG: _servingNutrition(food).carbsG,
-            fatG: _servingNutrition(food).fatG,
-            onTap: () => _openFoodDetail(food),
-            onQuickAdd: () => _quickAddFood(food),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (_query.trim().length >= 2 &&
-            (_onlineSearching || _onlineProducts.isNotEmpty)) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
-            child: Row(
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Sản phẩm đóng gói (trực tuyến)',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
+                _buildQuickScanRow(tileBg),
+                const SizedBox(height: 16),
+                for (final item in filteredRecent) ...[
+                  _WaoFoodRowCard(
+                    cardBg: cardBg,
+                    foodId: item.foodId,
+                    name: item.name,
+                    subtitle:
+                        'Khẩu phần · ${foodNumber(item.grams > 0 ? item.grams : (item.quantityValue ?? 100))} ${item.quantityUnit} · ${foodNumber(item.nutrition.kcal)} kcal',
+                    proteinG: item.nutrition.proteinG,
+                    carbsG: item.nutrition.carbsG,
+                    fatG: item.nutrition.fatG,
+                    onTap: () => _openSnapshotDetail(item),
+                    onQuickAdd: () => _saveSnapshot(item),
                   ),
-                ),
-                if (_onlineSearching) ...[
-                  const SizedBox(width: 8),
-                  const SizedBox(
-                    width: 13,
-                    height: 13,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  const SizedBox(height: 12),
                 ],
               ],
             ),
           ),
-          for (final product in _onlineProducts) ...[
-            _WaoFoodRowCard(
-              key: ValueKey('online-product-${product.barcode}'),
-              cardBg: cardBg,
-              foodId: 'off-${product.barcode}',
-              networkImageUrl: product.imageUrl,
-              name: product.brand != null &&
-                      product.brand!.isNotEmpty &&
-                      !product.name
-                          .toLowerCase()
-                          .contains(product.brand!.toLowerCase())
-                  ? '${product.name} (${product.brand})'
-                  : product.name,
-              subtitle:
-                  '100 g/ml · ${foodNumber(product.nutrition?.kcal ?? 0)} kcal · ${product.source}',
-              proteinG: product.nutrition?.proteinG ?? 0,
-              carbsG: product.nutrition?.carbsG ?? 0,
-              fatG: product.nutrition?.fatG ?? 0,
-              onTap: () => _openOnlineProductDetail(product),
-              onQuickAdd: () => _openOnlineProductDetail(product),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ],
-        if (filteredRecent.isEmpty &&
-            filteredCatalog.isEmpty &&
-            !_onlineSearching &&
-            _onlineProducts.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Text(
-              'Không tìm thấy thực phẩm phù hợp.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+        ),
+        if (filteredCatalog.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverList.builder(
+              itemCount: filteredCatalog.length,
+              itemBuilder: (context, index) {
+                final food = filteredCatalog[index];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _WaoFoodRowCard(
+                    cardBg: cardBg,
+                    foodId: food.id,
+                    name: food.name,
+                    subtitle: _catalogSubtitle(food),
+                    proteinG: _servingNutrition(food).proteinG,
+                    carbsG: _servingNutrition(food).carbsG,
+                    fatG: _servingNutrition(food).fatG,
+                    onTap: () => _openFoodDetail(food),
+                    onQuickAdd: () => _quickAddFood(food),
+                  ),
+                );
+              },
             ),
           ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_query.trim().length >= 2 &&
+                    (_onlineSearching ||
+                        sortedOnlineProducts.isNotEmpty ||
+                        extraUsdaFoods.isNotEmpty)) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Kết quả từ API trực tuyến',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        if (_onlineSearching) ...[
+                          const SizedBox(width: 8),
+                          const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  for (final food in extraUsdaFoods) ...[
+                    _WaoFoodRowCard(
+                      key: ValueKey('online-usda-${food.id}'),
+                      cardBg: cardBg,
+                      foodId: food.id,
+                      name: food.name,
+                      subtitle: _catalogSubtitle(food),
+                      proteinG: _servingNutrition(food).proteinG,
+                      carbsG: _servingNutrition(food).carbsG,
+                      fatG: _servingNutrition(food).fatG,
+                      onTap: () => _openFoodDetail(food),
+                      onQuickAdd: () => _quickAddFood(food),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  for (final product in sortedOnlineProducts) ...[
+                    _WaoFoodRowCard(
+                      key: ValueKey('online-product-${product.barcode}'),
+                      cardBg: cardBg,
+                      foodId: 'off-${product.barcode}',
+                      networkImageUrl: product.imageUrl,
+                      name: product.brand != null &&
+                              product.brand!.isNotEmpty &&
+                              !product.name.toLowerCase().contains(
+                                product.brand!.toLowerCase(),
+                              )
+                          ? '${product.name} (${product.brand})'
+                          : product.name,
+                      subtitle:
+                          '100 g/ml · ${foodNumber(product.nutrition?.kcal ?? 0)} kcal · ${product.source}',
+                      proteinG: product.nutrition?.proteinG ?? 0,
+                      carbsG: product.nutrition?.carbsG ?? 0,
+                      fatG: product.nutrition?.fatG ?? 0,
+                      onTap: () => _openOnlineProductDetail(product),
+                      onQuickAdd: () => _openOnlineProductDetail(product),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ],
+                if (filteredRecent.isEmpty &&
+                    filteredCatalog.isEmpty &&
+                    !_onlineSearching &&
+                    _onlineProducts.isEmpty &&
+                    extraUsdaFoods.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    child: Text(
+                      'Không tìm thấy thực phẩm phù hợp.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -821,6 +951,10 @@ class _WaoFoodRowCard extends StatelessWidget {
   final double proteinG, carbsG, fatG;
   final VoidCallback onTap, onQuickAdd;
 
+  static final _macroFmt = NumberFormat('0.#', 'vi');
+  static String _compactMacro(double v) =>
+      '${_macroFmt.format(v.isFinite && v >= 0 ? v : 0)} g';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -916,24 +1050,24 @@ class _WaoFoodRowCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
+                    Row(
                       children: [
                         _MiniMacro(
                           icon: AppIcons.zapFill,
                           color: JournalMacroColors.protein(b),
-                          value: '${foodNumber(proteinG)} g',
+                          value: _compactMacro(proteinG),
                         ),
+                        const SizedBox(width: 10),
                         _MiniMacro(
                           icon: AppIcons.wheatFill,
                           color: JournalMacroColors.carbs(b),
-                          value: '${foodNumber(carbsG)} g',
+                          value: _compactMacro(carbsG),
                         ),
+                        const SizedBox(width: 10),
                         _MiniMacro(
                           icon: AppIcons.dropFill,
                           color: JournalMacroColors.fat(b),
-                          value: '${foodNumber(fatG)} g',
+                          value: _compactMacro(fatG),
                         ),
                       ],
                     ),
@@ -978,19 +1112,26 @@ class _MiniMacro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 3),
-        Text(
-          value,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
+    return Flexible(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

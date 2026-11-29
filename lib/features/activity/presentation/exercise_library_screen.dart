@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_icons.dart';
+import '../../../core/widgets/profile_avatar.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../models/exercise_library_entry.dart';
 import '../models/goal_workout_plan.dart';
@@ -204,66 +205,73 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: bgColor,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleSpacing: showMenuLeading ? 6 : null,
-        leading: showMenuLeading ? filterButton : null,
-        title: Text(
-          widget.onOpenWorkouts == null ? 'Thư viện động tác' : 'Tập luyện',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-            color: titleInk,
-            letterSpacing: -0.3,
-          ),
-        ),
-        actions: [
-          if (!showMenuLeading) filterButton,
-          Badge(
-            isLabelVisible: savedExerciseCount > 0,
-            label: Text('$savedExerciseCount'),
-            backgroundColor: titleInk,
-            textColor: bgColor,
-            offset: const Offset(-4, 4),
-            child: IconButton(
-              key: const ValueKey('toggle-saved-exercises'),
-              tooltip: _savedOnly ? 'Hiện tất cả động tác' : 'Động tác yêu thích',
-              onPressed: () => setState(() => _savedOnly = !_savedOnly),
-              icon: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: _savedOnly ? titleInk : pillFill,
-                  shape: BoxShape.circle,
+      appBar: showMenuLeading
+          ? null
+          : AppBar(
+              backgroundColor: bgColor,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              centerTitle: false,
+              title: Text(
+                'Thư viện động tác',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  color: titleInk,
+                  letterSpacing: -0.3,
                 ),
-                child: Icon(
-                  _savedOnly ? AppIcons.bookmarkFill : AppIcons.bookmarkMinus,
-                  color: _savedOnly ? bgColor : titleInk,
-                  size: 17,
+              ),
+              actions: [
+                filterButton,
+                Badge(
+                  isLabelVisible: savedExerciseCount > 0,
+                  label: Text('$savedExerciseCount'),
+                  backgroundColor: titleInk,
+                  textColor: bgColor,
+                  offset: const Offset(-4, 4),
+                  child: IconButton(
+                    key: const ValueKey('toggle-saved-exercises'),
+                    tooltip: _savedOnly
+                        ? 'Hiện tất cả động tác'
+                        : 'Động tác yêu thích',
+                    onPressed: () => setState(() => _savedOnly = !_savedOnly),
+                    icon: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: _savedOnly ? titleInk : pillFill,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        _savedOnly
+                            ? AppIcons.bookmarkFill
+                            : AppIcons.bookmarkMinus,
+                        color: _savedOnly ? bgColor : titleInk,
+                        size: 17,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Nguồn GIF và tập luyện an toàn',
+                  onPressed: () => showExerciseMediaInfo(context),
+                  icon: Icon(AppIcons.info, color: mutedInk, size: 20),
+                ),
+                const SizedBox(width: 4),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: ColoredBox(
+                  color: hairline,
+                  child: const SizedBox(height: 1, width: double.infinity),
                 ),
               ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Nguồn GIF và tập luyện an toàn',
-            onPressed: () => showExerciseMediaInfo(context),
-            icon: Icon(AppIcons.info, color: mutedInk, size: 20),
-          ),
-          const SizedBox(width: 4),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: ColoredBox(
-            color: hairline,
-            child: const SizedBox(height: 1, width: double.infinity),
-          ),
-        ),
-      ),
-      body: Align(
+      body: SafeArea(
+        top: showMenuLeading,
+        bottom: false,
+        child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 800),
@@ -411,10 +419,19 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
                                   ? 6
                                   : 14,
                             ),
-                            WorkoutSectionTabs(
-                              sessionsSelected: false,
-                              onLibrary: () {},
-                              onSessions: widget.onOpenWorkouts!,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: WorkoutSectionTabs(
+                                    sessionsSelected: false,
+                                    onLibrary: () {},
+                                    onSessions: widget.onOpenWorkouts!,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                const ProfileAvatar(size: 40),
+                              ],
                             ),
                             if (_search.text.isEmpty &&
                                 MediaQuery.textScalerOf(context).scale(1) <=
@@ -728,6 +745,7 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
             },
           ),
         ),
+      ),
       ),
     );
   }
