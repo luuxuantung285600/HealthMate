@@ -243,6 +243,15 @@ enum MealSource {
   };
 }
 
+final _simplifiedSuffixPattern = RegExp(
+  r'\s*\(bản giản lược\)',
+  caseSensitive: false,
+);
+
+/// Removes internal "(bản giản lược)" catalog notes from displayed food names.
+String cleanFoodDisplayName(String name) =>
+    name.replaceAll(_simplifiedSuffixPattern, '').trim();
+
 class MealItemSnapshot {
   const MealItemSnapshot({
     required this.foodId,
@@ -339,7 +348,7 @@ class MealItemSnapshot {
     );
     return MealItemSnapshot(
       foodId: d['foodId'] as String? ?? '',
-      name: d['name'] as String? ?? '',
+      name: cleanFoodDisplayName(d['name'] as String? ?? ''),
       grams: unit == 'g' && q is num ? q.toDouble() : 0,
       quantityUnit: unit,
       quantityValue: unit != 'g' && q is num ? q.toDouble() : null,

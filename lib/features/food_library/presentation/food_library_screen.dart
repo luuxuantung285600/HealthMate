@@ -8,6 +8,7 @@ import '../../nutrition/models/food_catalog_search.dart';
 import '../models/food_library_models.dart';
 import '../providers/food_library_providers.dart';
 import '../providers/favorite_food_providers.dart';
+import 'create_custom_food_screen.dart';
 import 'library_forms.dart';
 import 'food_nutrition_text.dart';
 import 'delete_library_entry_dialog.dart';
@@ -17,13 +18,18 @@ Future<void> openLibraryForm(
   required FoodSourceKind kind,
   LibraryEntry? entry,
 }) async {
+  if (kind == FoodSourceKind.custom) {
+    await openCreateCustomFoodScreen(
+      context,
+      initialFood: entry as PersonalFood?,
+    );
+    return;
+  }
   final saved = await showDialog<LibraryEntry>(
     context: context,
     barrierDismissible: false,
     builder: (_) => AccountBoundDialog(
-      child: kind == FoodSourceKind.custom
-          ? PersonalFoodForm(food: entry as PersonalFood?)
-          : RecipeForm(recipe: entry as FoodRecipe?),
+      child: RecipeForm(recipe: entry as FoodRecipe?),
     ),
   );
   if (saved != null && context.mounted) {

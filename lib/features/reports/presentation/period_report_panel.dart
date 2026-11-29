@@ -446,16 +446,31 @@ class _EnergyChart extends StatelessWidget {
             math.max(360, coverage.range.days * 12).toDouble() *
             MediaQuery.textScalerOf(context).scale(1),
         height: 240 + MediaQuery.textScalerOf(context).scale(32),
-        child: LineChart(
-          LineChartData(
-            minX: 0,
-            maxX: math.max(1, coverage.range.days - 1).toDouble(),
-            minY: 0,
-            maxY: maxY * 1.1,
-            gridData: FlGridData(
-              drawVerticalLine: false,
-              horizontalInterval: maxY / 3,
-            ),
+        child: Builder(
+          builder: (context) {
+            final rawStep = (maxY * 1.1) / 3.0;
+            final mag = math
+                .pow(10, (math.log(math.max(1, rawStep)) / math.ln10).floor())
+                .toDouble();
+            final norm = rawStep / mag;
+            final interval = norm <= 1.0
+                ? mag
+                : norm <= 2.0
+                ? 2.0 * mag
+                : norm <= 5.0
+                ? 5.0 * mag
+                : 10.0 * mag;
+            final chartMaxY = ((maxY * 1.1) / interval).ceil() * interval;
+            return LineChart(
+              LineChartData(
+                minX: 0,
+                maxX: math.max(1, coverage.range.days - 1).toDouble(),
+                minY: 0,
+                maxY: chartMaxY,
+                gridData: FlGridData(
+                  drawVerticalLine: false,
+                  horizontalInterval: interval,
+                ),
             borderData: FlBorderData(show: false),
             lineTouchData: LineTouchData(
               touchTooltipData: LineTouchTooltipData(
@@ -529,19 +544,32 @@ class _EnergyChart extends StatelessWidget {
               leftTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
-                  interval: maxY / 3,
-                  reservedSize: MediaQuery.textScalerOf(context).scale(44),
-                  getTitlesWidget: (value, meta) => SideTitleWidget(
-                    meta: meta,
-                    child: Text(
-                      NumberFormat.compact(locale: 'vi').format(value),
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ),
+                  interval: interval,
+                  reservedSize: MediaQuery.textScalerOf(context).scale(48),
+                  getTitlesWidget: (value, meta) {
+                    final rem = (value / interval).round() * interval - value;
+                    if (rem.abs() > interval * 0.02) {
+                      return const SizedBox.shrink();
+                    }
+                    final label = value >= 1000
+                        ? '${(value / 1000).toStringAsFixed(value % 1000 == 0 ? 0 : 1).replaceAll('.', ',')}K'
+                        : value.round().toString();
+                    return SideTitleWidget(
+                      meta: meta,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
           ),
+            );
+          },
         ),
       ),
     );

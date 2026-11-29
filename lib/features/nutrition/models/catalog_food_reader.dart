@@ -61,6 +61,8 @@ FoodCatalogItem readCatalogFood(
   final dietaryClass = FoodDietClass.values
       .where((kind) => kind.name == data['dietaryClass'])
       .firstOrNull;
+  final rawName = text('name');
+  final cleanedName = rawName == null ? null : cleanFoodDisplayName(rawName);
   return FoodCatalogItem(
     id: id,
     photoMode: data['photo'] == null
@@ -70,8 +72,8 @@ FoodCatalogItem readCatalogFood(
               : data['photo'] is Map && data['photo']['mode'] == 'custom'
               ? 'custom'
               : 'hidden'),
-    photo: readCatalogPhoto(id, text('name') ?? '', data['photo']),
-    name: text('name') ?? 'Món chưa có tên',
+    photo: readCatalogPhoto(id, cleanedName ?? '', data['photo']),
+    name: cleanedName ?? 'Món chưa có tên',
     originalName:
         text('originalName', 1000) ??
         (referenceMatches ? referenceFood.originalName : null),

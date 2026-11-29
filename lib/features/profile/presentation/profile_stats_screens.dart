@@ -2078,15 +2078,53 @@ class _WeeklyBarChart extends StatelessWidget {
   final double targetLine;
   final bool allowNegative;
 
+  double _niceStep(double span) {
+    if (span <= 0) return 50;
+    final raw = span / 4.0;
+    final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+    final norm = raw / mag;
+    if (norm <= 1.0) return mag;
+    if (norm <= 2.0) return 2.0 * mag;
+    if (norm <= 2.5) return 2.5 * mag;
+    if (norm <= 5.0) return 5.0 * mag;
+    return 10.0 * mag;
+  }
+
+  String _formatAxisTick(double v) {
+    if (v.abs() < 0.001) return '0';
+    final sign = v < 0 ? '-' : '';
+    final abs = v.abs();
+    if (abs >= 1000) {
+      final k = abs / 1000.0;
+      final isWhole = (k - k.roundToDouble()).abs() < 0.01;
+      final txt = isWhole
+          ? k.round().toString()
+          : k.toStringAsFixed(1).replaceAll('.', ',');
+      return '$sign${txt}K';
+    }
+    return '$sign${abs.round()}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final maxPos = values.fold(targetLine, (m, v) => math.max(m, v));
-    final minNeg = allowNegative
+    final rawMax = values.fold(targetLine, (m, v) => math.max(m, v));
+    final rawMin = allowNegative
         ? values.fold(0.0, (m, v) => math.min(m, v))
         : 0.0;
-    final maxY = maxPos <= 0 ? 100.0 : (maxPos * 1.18);
-    final minY = allowNegative ? math.min(minNeg * 1.2, -200.0) : 0.0;
+    final rawPosBound = allowNegative
+        ? math.max(rawMax, 0.0)
+        : (rawMax <= 0 ? 100.0 : rawMax * 1.12);
+    final rawNegBound = allowNegative ? math.min(rawMin * 1.12, -200.0) : 0.0;
+    final interval = _niceStep(rawPosBound - rawNegBound);
+    final maxY = allowNegative
+        ? (rawPosBound <= 0
+              ? 0.0
+              : (rawPosBound / interval).ceil() * interval)
+        : math.max(interval, (rawPosBound / interval).ceil() * interval);
+    final minY = allowNegative
+        ? (rawNegBound / interval).floor() * interval
+        : 0.0;
 
     return BarChart(
       BarChartData(
@@ -2094,6 +2132,7 @@ class _WeeklyBarChart extends StatelessWidget {
         maxY: maxY,
         gridData: FlGridData(
           drawVerticalLine: false,
+          horizontalInterval: interval,
           getDrawingHorizontalLine: (_) => FlLine(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
             strokeWidth: 1,
@@ -2120,17 +2159,31 @@ class _WeeklyBarChart extends StatelessWidget {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              reservedSize: 40,
-              getTitlesWidget: (v, meta) => SideTitleWidget(
-                meta: meta,
-                child: Text(
-                  NumberFormat.compact(locale: 'vi').format(v),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 10,
+              reservedSize: 48,
+              interval: interval,
+              getTitlesWidget: (v, meta) {
+                // Skip any floating-point edge tick not aligned to interval
+                final rem = (v / interval).round() * interval - v;
+                if (rem.abs() > interval * 0.02) {
+                  return const SizedBox.shrink();
+                }
+                return SideTitleWidget(
+                  meta: meta,
+                  space: 6,
+                  child: Text(
+                    _formatAxisTick(v),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textAlign: TextAlign.right,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 10.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           bottomTitles: AxisTitles(
@@ -2326,6 +2379,7 @@ class _WeightMiniLineChart extends StatelessWidget {
         borderData: FlBorderData(show: false),
         titlesData: const FlTitlesData(
           topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
           bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),

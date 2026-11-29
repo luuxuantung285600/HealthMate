@@ -8,6 +8,7 @@ import '../../features/food_scanner/presentation/barcode_scanner_screen.dart';
 import '../../features/journal/presentation/wao_log_meal_screen.dart';
 import '../../features/journal/providers/journal_date_provider.dart';
 import '../../features/journal/providers/journal_quick_action_provider.dart';
+import '../../features/wellness/presentation/weight_progress_panel.dart';
 import '../router/app_routes.dart';
 import '../theme/app_feature_visuals.dart';
 import '../theme/app_icons.dart';
@@ -147,7 +148,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     },
     onWeight: () {
       _closeQuickAdd();
-      context.push(AppRoutes.progress);
+      openRecordWeightScreen(context);
     },
     onCreateFood: () => _openWaoLogMeal(initialTab: 1),
   );

@@ -9,6 +9,8 @@ class ActivityLogDialog extends StatefulWidget {
   const ActivityLogDialog({
     required this.selectedDate,
     this.log,
+    this.initialType,
+    this.initialNote,
     this.onSave,
     super.key,
   });
@@ -16,6 +18,8 @@ class ActivityLogDialog extends StatefulWidget {
   final Future<bool> Function(ActivityLogDraft)? onSave;
   final DateTime selectedDate;
   final ActivityLog? log;
+  final ActivityType? initialType;
+  final String? initialNote;
 
   @override
   State<ActivityLogDialog> createState() => _ActivityLogDialogState();
@@ -48,8 +52,10 @@ class _ActivityLogDialogState extends State<ActivityLogDialog>
     _duration = TextEditingController(
       text: widget.log?.durationMinutes.toString() ?? '30',
     );
-    _note = TextEditingController(text: widget.log?.note ?? '');
-    _type = widget.log?.type ?? ActivityType.walking;
+    _note = TextEditingController(
+      text: widget.log?.note ?? widget.initialNote ?? '',
+    );
+    _type = widget.log?.type ?? widget.initialType ?? ActivityType.walking;
     final now = DateTime.now();
     _performedAt =
         widget.log?.performedAt ??

@@ -156,17 +156,16 @@ void main() {
   );
 
   testWidgets(
-    'loading and failed deletion check fail closed independently of runtime flag',
+    'loading and transient check failures do not block app startup with access gate',
     (tester) async {
       final stream = StreamController<AccountDeletionJob?>();
       addTearDown(stream.close);
       await pumpGate(tester, deletion: stream.stream);
-      expect(find.text('product content'), findsNothing);
-      expect(find.text('Đang kiểm tra quyền truy cập'), findsOneWidget);
+      expect(find.text('Đang kiểm tra quyền truy cập'), findsNothing);
+      expect(find.text('product content'), findsOneWidget);
       stream.addError(StateError('unsafe detail'));
       await tester.pump();
-      expect(find.text('product content'), findsNothing);
-      expect(find.text('Chưa xác nhận được quyền truy cập'), findsOneWidget);
+      expect(find.text('product content'), findsOneWidget);
       expect(find.textContaining('unsafe detail'), findsNothing);
     },
   );

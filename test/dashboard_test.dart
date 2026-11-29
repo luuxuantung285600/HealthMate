@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:healthmate/core/config/app_feature_flags.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:healthmate/core/widgets/metric_tile.dart';
 import 'package:healthmate/features/activity/models/activity_log.dart';
 import 'package:healthmate/features/nutrition/models/nutrition_models.dart';
 import 'package:healthmate/features/profile/models/body_metric.dart';
@@ -87,22 +86,35 @@ void main() {
       ),
       findsOneWidget,
     );
-    await openDashboardDetails(tester);
-    expect(_tile(tester, 'dashboard-water').value, '750');
-    expect(_tile(tester, 'dashboard-activity').value, '35');
-    expect(_tile(tester, 'dashboard-meals').value, '1');
-    expect(_tile(tester, 'dashboard-weight').value, '72,4');
 
-    await Scrollable.ensureVisible(
-      tester.element(find.byKey(const ValueKey('dashboard-quick-water'))),
-      alignment: 0.5,
-    );
+    // Scroll to the wellness cards and quick-add water pill
+    final scrollable = find.byType(CustomScrollView).first;
+    await tester.drag(scrollable, const Offset(0, -1000));
     await tester.pumpAndSettle();
+    await tester.drag(scrollable, const Offset(0, -500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('750'), findsOneWidget);
+    expect(find.text('Xem thêm'), findsNothing);
+    expect(find.byKey(const ValueKey('home-habits-bar')), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('dashboard-quick-water')));
     await tester.pumpAndSettle();
     expect(water.addCalls, 1);
-    expect(_tile(tester, 'dashboard-water').value, '1.000');
+    expect(find.text('1.000'), findsOneWidget);
     expect(find.text('Đã ghi nhanh 250 ml nước.'), findsOneWidget);
+
+    // Dismiss the snackbar before tapping the bottom bar
+    ScaffoldMessenger.of(
+      tester.element(find.byKey(const ValueKey('home-habits-bar'))),
+    ).clearSnackBars();
+    await tester.pumpAndSettle();
+
+    // Tapping "Thói quen của bạn" opens the Wellness Hub screen
+    await tester.tap(find.byKey(const ValueKey('home-habits-bar')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thói quen của bạn'), findsOneWidget);
+    expect(find.text('Thói quen & kế hoạch'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -151,9 +163,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
-
-MetricTile _tile(WidgetTester tester, String key) =>
-    tester.widget<MetricTile>(find.byKey(ValueKey(key)));
 
 WaterLog _water(String id, int amount, DateTime consumedAt) => WaterLog(
   id: id,

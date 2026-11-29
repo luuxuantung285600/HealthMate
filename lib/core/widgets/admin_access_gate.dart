@@ -48,20 +48,13 @@ class AdminAccessGate extends ConsumerWidget {
         : null;
     final action = ref.watch(accountSecurityControllerProvider);
     final blocked = access?.value?.suspended == true;
-    final failed =
-        deletion.hasError ||
-        (access?.hasError ?? false) ||
-        (config?.hasError ?? false);
-    final waiting =
-        deletion.isLoading ||
-        (controlsEnabled &&
-            (access!.isLoading ||
-                config!.isLoading ||
-                access.value?.verified != true ||
-                config.value?.verified != true));
     final maintenance =
-        !failed && !waiting && config?.value?.maintenanceMode == true;
-    if (!deleting && !blocked && !failed && !waiting && !maintenance) {
+        controlsEnabled &&
+        config?.value?.verified == true &&
+        config?.value?.maintenanceMode == true;
+    // Never block app startup with a "Đang kiểm tra quyền truy cập" loading screen;
+    // keep watching in the background and gate only on confirmed block/deletion/maintenance.
+    if (!deleting && !blocked && !maintenance) {
       return child;
     }
     return Scaffold(
@@ -90,11 +83,7 @@ class AdminAccessGate extends ConsumerWidget {
                         ? 'Tài khoản đang chờ xóa'
                         : blocked
                         ? 'Tạm khóa truy cập HealthMate'
-                        : maintenance
-                        ? 'HealthMate đang bảo trì'
-                        : failed
-                        ? 'Chưa xác nhận được quyền truy cập'
-                        : 'Đang kiểm tra quyền truy cập',
+                        : 'HealthMate đang bảo trì',
                     style: Theme.of(context).textTheme.headlineSmall,
                     textAlign: TextAlign.center,
                   ),
@@ -104,18 +93,11 @@ class AdminAccessGate extends ConsumerWidget {
                         ? 'Tài khoản đã khóa ghi dữ liệu. Giữ kết nối và chọn tiếp tục để hoàn tất xóa; bạn không thể hủy để mở lại tài khoản.'
                         : blocked
                         ? access!.value!.reason
-                        : maintenance
-                        ? config!.value!.maintenanceMessage
-                        : 'Cần kết nối máy chủ để kiểm tra trạng thái tài khoản và cấu hình ứng dụng.',
+                        : config!.value!.maintenanceMessage,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 20),
-                  if ((waiting &&
-                          !blocked &&
-                          !maintenance &&
-                          !failed &&
-                          !deleting) ||
-                      action.isLoading)
+                  if (action.isLoading)
                     const LinearProgressIndicator(),
                   if (localCleanup?.hasError == true) ...[
                     const Text(

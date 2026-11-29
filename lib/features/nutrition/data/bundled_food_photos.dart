@@ -27,7 +27,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-com-tam-suon": FoodPhoto(
     foodId: "vn-com-tam-suon",
-    foodName: "Cơm tấm sườn (bản giản lược)",
+    foodName: "Cơm tấm sườn",
     assetPath: "assets/food_photos/vn-com-tam-suon.webp",
     title: "Cơm tấm SG (cơm sườn) ng27th9n2020 (1).jpg",
     author: "Phương Huy",
@@ -38,7 +38,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-bun-bo-hue": FoodPhoto(
     foodId: "vn-bun-bo-hue",
-    foodName: "Bún bò Huế (bản giản lược)",
+    foodName: "Bún bò Huế",
     assetPath: "assets/food_photos/vn-bun-bo-hue.webp",
     title: "Bún bò Huế - Chợ Đông Ba (2024) - img 02.jpg",
     author: "Chainwit.",
@@ -60,7 +60,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-banh-mi-thit": FoodPhoto(
     foodId: "vn-banh-mi-thit",
-    foodName: "Bánh mì thịt (bản giản lược)",
+    foodName: "Bánh mì thịt",
     assetPath: "assets/food_photos/vn-banh-mi-thit.webp",
     title: "Bánh mì thịt nướng.png",
     author: "nsaum75¡שיחת!‎",
@@ -104,7 +104,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-bun-rieu": FoodPhoto(
     foodId: "vn-bun-rieu",
-    foodName: "Bún riêu cua (bản giản lược)",
+    foodName: "Bún riêu cua",
     assetPath: "assets/food_photos/vn-bun-rieu.webp",
     title: "Bún riêu đặc biệt.jpg",
     author: "TarnishedPath",
@@ -666,7 +666,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-hu-tieu": FoodPhoto(
     foodId: "vn-hu-tieu",
-    foodName: "Hủ tiếu tôm thịt (bản giản lược)",
+    foodName: "Hủ tiếu tôm thịt",
     assetPath: "assets/food_photos/vn-hu-tieu.webp",
     title: "Hủ tiếu nam vang giò 5.jpg",
     author: "Phương Huy (thảo luận)",
@@ -821,7 +821,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-mi-quang": FoodPhoto(
     foodId: "vn-mi-quang",
-    foodName: "Mì Quảng gà tôm (bản giản lược)",
+    foodName: "Mì Quảng gà tôm",
     assetPath: "assets/food_photos/vn-mi-quang.webp",
     title: "Mì Quảng, Da Nang, Vietnam.jpg",
     author: "Christopher Crouzet",
@@ -1955,7 +1955,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-canh-chua-ca": FoodPhoto(
     foodId: "vn-canh-chua-ca",
-    foodName: "Canh chua cá lóc (bản giản lược)",
+    foodName: "Canh chua cá lóc",
     assetPath: "assets/food_photos/vn-canh-chua-ca.webp",
     title: "Canh chua cá lóc ở Thủy Trúc Quán, đường Nguyễn Nhữ Lãm (3).jpg",
     author: "Phương Huy (thảo luận)",
@@ -2462,7 +2462,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-com-ga": FoodPhoto(
     foodId: "vn-com-ga",
-    foodName: "Cơm gà (bản giản lược)",
+    foodName: "Cơm gà",
     assetPath: "assets/food_photos/vn-com-ga.webp",
     title: "Cơm gà chiên ở Đông Hà năm 2017 (1).jpg",
     author: "Phương Huy",
@@ -2483,7 +2483,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-ga-kho": FoodPhoto(
     foodId: "vn-ga-kho",
-    foodName: "Gà kho (bản giản lược)",
+    foodName: "Gà kho",
     assetPath: "assets/food_photos/vn-ga-kho.webp",
     title: "Gà kho ngũ vị hương cúng tất niên Mậu Tuất 2018.jpg",
     author: "Phương Huy (thảo luận)",
@@ -3870,7 +3870,7 @@ const bundledFoodPhotos = <String, FoodPhoto>{
   ),
   "vn-com-chien-duong-chau": FoodPhoto(
     foodId: "vn-com-chien-duong-chau",
-    foodName: "Cơm chiên Dương Châu (bản giản lược)",
+    foodName: "Cơm chiên Dương Châu",
     assetPath: "assets/food_photos/vn-com-chien-duong-chau.webp",
     title: "yang chow fried rice",
     author: "stu_spivack",

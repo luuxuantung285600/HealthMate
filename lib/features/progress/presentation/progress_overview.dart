@@ -493,9 +493,11 @@ class _MfpMiniWeightChart extends StatelessWidget {
     final minW = weights.reduce(math.min);
     final maxW = weights.reduce(math.max);
     final pad = math.max(1.5, (maxW - minW) * 0.5);
-    final minY = (minW - pad).floorToDouble();
-    final maxY = (maxW + pad).ceilToDouble();
-    final interval = math.max(1.0, ((maxY - minY) / 3).ceilToDouble());
+    final rawMinY = (minW - pad).floorToDouble();
+    final rawMaxY = (maxW + pad).ceilToDouble();
+    final interval = math.max(1.0, ((rawMaxY - rawMinY) / 3).ceilToDouble());
+    final minY = rawMinY;
+    final maxY = minY + (((rawMaxY - minY) / interval).ceil() * interval);
     final dateFmt = DateFormat('d/M');
 
     final spots = [
@@ -533,17 +535,24 @@ class _MfpMiniWeightChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               interval: interval,
-              reservedSize: 28,
-              getTitlesWidget: (value, meta) => SideTitleWidget(
-                meta: meta,
-                child: Text(
-                  value.toStringAsFixed(0),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11,
+              reservedSize: 38,
+              getTitlesWidget: (value, meta) {
+                final diff = ((value - minY) / interval).round() * interval -
+                    (value - minY);
+                if (diff.abs() > 0.05) return const SizedBox.shrink();
+                return SideTitleWidget(
+                  meta: meta,
+                  child: Text(
+                    value.toStringAsFixed(0),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           bottomTitles: AxisTitles(

@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_icons.dart';
 import '../../food_library/models/food_library_models.dart';
-import '../../food_library/presentation/food_library_screen.dart';
+import '../../food_library/presentation/create_custom_food_screen.dart';
 import '../../food_library/presentation/food_nutrition_text.dart';
 import '../../food_library/presentation/food_portion_dialog.dart';
 import '../../food_library/providers/favorite_food_providers.dart';
@@ -652,7 +652,11 @@ class _WaoLogMealScreenState extends ConsumerState<WaoLogMealScreen> {
           circleColor: const Color(0xFFF18374),
           icon: AppIcons.bowlFood,
           label: 'Tạo thực phẩm',
-          onTap: () => openLibraryForm(context, kind: FoodSourceKind.custom),
+          onTap: () => openCreateCustomFoodScreen(
+            context,
+            logTime: _selectedTime,
+            logMealType: widget.initialMealType,
+          ),
         ),
         const SizedBox(height: 20),
         if (filtered.isEmpty)

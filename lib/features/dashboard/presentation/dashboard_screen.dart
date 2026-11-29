@@ -1,5 +1,4 @@
 import '../../../core/theme/app_icons.dart';
-import '../../nutrition_targets/presentation/nutrition_target_card.dart';
 import '../../../core/widgets/profile_avatar.dart';
 import '../../../core/theme/home_palette.dart';
 import '../../../core/config/app_feature_flags.dart';
@@ -10,13 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/router/app_routes.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/local_date_key.dart';
 import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/details_disclosure.dart';
-import '../../../core/widgets/feature_page.dart';
-import '../../../core/widgets/metric_tile.dart';
 import '../../../shared/providers/local_clock_provider.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../activity/models/activity_log.dart';
@@ -31,18 +26,15 @@ import '../../wellness/providers/wellness_providers.dart';
 import '../../wellness/models/wellness_models.dart';
 import '../../nutrition_targets/presentation/nutrition_target_form.dart';
 import '../../nutrition_targets/presentation/personal_nutrition_planner.dart';
-import '../../profile/models/body_metric.dart';
-import '../../profile/providers/profile_providers.dart';
+import '../../premium/providers/play_billing_providers.dart';
+import '../../premium/providers/premium_providers.dart';
 import '../../water/models/water_log.dart';
 import '../../water/providers/water_providers.dart';
 import '../../water/presentation/quick_water_entry.dart';
-import '../../weekly_reflection/presentation/weekly_reflection_card.dart';
 import '../providers/dashboard_providers.dart';
-import 'dashboard_goals_card.dart';
 import 'widgets/mfp_calories_card.dart';
 import 'widgets/home_dashboard_page.dart';
 import 'widgets/home_day_selector.dart';
-import 'widgets/home_nutrient_panels.dart';
 import 'widgets/home_wellness_cards.dart';
 import 'widgets/mfp_meal_card.dart';
 
@@ -55,6 +47,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   DateTime? _selected;
   bool _opening = false;
+  bool _sleepBusy = false;
   void _selectDay(DateTime date) {
     final day = localDateOnly(date);
     setState(() => _selected = day);
@@ -155,17 +148,68 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  Future<void> _toggleSleepTimer(DateTime? activeStart) async {
+    if (_sleepBusy) return;
+    final uid = ref.read(authSessionProvider).value?.uid;
+    if (uid == null) return;
+    setState(() => _sleepBusy = true);
+    try {
+      final repo = ref.read(wellnessRepositoryProvider);
+      if (activeStart == null) {
+        await repo.startSleep(uid);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã bắt đầu đếm giờ ngủ.')),
+        );
+      } else {
+        final now = DateTime.now();
+        final end = now.isAfter(activeStart)
+            ? now
+            : activeStart.add(const Duration(seconds: 1));
+        await repo.saveSleep(
+          uid,
+          activeStart,
+          end,
+          finishTimer: true,
+          expectedTimerStart: activeStart,
+        );
+        if (!mounted) return;
+        final d = end.difference(activeStart);
+        final h = d.inHours;
+        final m = d.inMinutes.remainder(60);
+        final durLabel = h > 0
+            ? (m == 0 ? '${h}g' : '${h}g ${m}p')
+            : (m > 0 ? '${m}p' : '${d.inSeconds} giây');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Đã lưu giấc ngủ ($durLabel) vào Thói quen của bạn.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is FormatException
+          ? error.message
+          : 'Chưa cập nhật được giấc ngủ. Hãy thử lại.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _sleepBusy = false);
+    }
+  }
+
   void _retry(DateTime day) {
     ref.invalidate(mealLogsProvider(day));
     ref.invalidate(waterLogsProvider(localDateKey(day)));
     ref.invalidate(activityLogsProvider(localDateKey(day)));
-    ref.invalidate(latestBodyMetricProvider(day));
   }
 
   @override
   Widget build(BuildContext context) {
     if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
-    final now = ref.watch(dashboardClockProvider);
     final today = ref.watch(dashboardTodayProvider);
     final day = _selected ?? today;
     final previous = DateTime(day.year, day.month, day.day - 1);
@@ -181,11 +225,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final mealsState = ref.watch(mealLogsProvider(day));
     final waterState = ref.watch(waterLogsProvider(key));
     final activityState = ref.watch(activityLogsProvider(key));
-    final metricsState = ref.watch(latestBodyMetricProvider(day));
     final targetState = ref.watch(nutritionTargetProvider(key));
     final budgetState = ref.watch(dailyEnergyBudgetProvider(key));
     final stepState = ref.watch(stepHistoryProvider);
     final sleepState = ref.watch(sleepHistoryProvider);
+    final sleepStartState = ref.watch(sleepStartProvider);
+    final activeSleepStart = sleepStartState.value;
     final daySteps = stepState.value
         ?.where((s) => s.day == key)
         .firstOrNull
@@ -205,17 +250,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // visible when any log has no estimate; never credit these into the budget.
     final completeActivityCalories =
         activityReady && activities.every((a) => a.caloriesBurned != null);
-    final metrics = metricsState.value ?? const <BodyMetric>[];
-    final latestWeight = _latestWeight(
-      metrics
-          .where(
-            (m) =>
-                m.measuredAt.isBefore(localDayRange(day).end) &&
-                !m.measuredAt.isAfter(now),
-          )
-          .toList(),
-    );
-    final states = [mealsState, waterState, activityState, metricsState];
+    final states = [mealsState, waterState, activityState];
     final hasError = states.any((s) => s.hasError);
     final theme = Theme.of(context);
     final targetReady = !targetState.isLoading && !targetState.hasError;
@@ -227,27 +262,67 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       if (oldMeals.isNotEmpty)
         localDateKey(previous): totalMealNutrition(oldMeals),
     };
+    final clockNow = ref.watch(localClockProvider);
+    final isPremium =
+        (ref.watch(verifiedMembershipProvider).value?.activeAt(clockNow) ??
+            false) ||
+        (ref.watch(premiumMembershipProvider).value?.activeAt(clockNow) ??
+            false);
+    final isDark = theme.brightness == Brightness.dark;
     return HomeDashboardPage(
       key: const ValueKey('dashboard-screen'),
       header: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Flexible(
+          Tooltip(
+            message: isPremium ? 'HealthMate Premium' : 'Nâng cấp Premium',
             child: Material(
               color: Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
+              shape: const CircleBorder(),
               clipBehavior: Clip.antiAlias,
               child: Ink(
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFFB020), Color(0xFFF97316)],
+                  shape: BoxShape.circle,
+                  gradient: isPremium
+                      ? const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xFFFFDF6B),
+                            Color(0xFFF59E0B),
+                            Color(0xFFD97706),
+                          ],
+                        )
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: isDark
+                              ? const [
+                                  Color(0xFF8B97A8),
+                                  Color(0xFF5D6878),
+                                  Color(0xFF424B59),
+                                ]
+                              : const [
+                                  Color(0xFFF1F5F9),
+                                  Color(0xFFCBD5E1),
+                                  Color(0xFF94A3B8),
+                                ],
+                        ),
+                  border: Border.all(
+                    color: isPremium
+                        ? const Color(0xFFFFF3B0).withValues(alpha: 0.75)
+                        : (isDark
+                              ? const Color(0xFFCBD5E1).withValues(alpha: 0.35)
+                              : Colors.white.withValues(alpha: 0.85)),
+                    width: 1.2,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFF97316).withValues(alpha: 0.28),
+                      color: isPremium
+                          ? const Color(0xFFF59E0B).withValues(alpha: 0.36)
+                          : const Color(0xFF64748B).withValues(alpha: 0.22),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -256,35 +331,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 child: InkWell(
                   key: const ValueKey('home-premium'),
                   onTap: () => context.push(AppRoutes.premium),
-                  borderRadius: BorderRadius.circular(999),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 9,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          AppIcons.crown,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'Nâng cấp gói',
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
+                  customBorder: const CircleBorder(),
+                  child: Center(
+                    child: Icon(
+                      AppIcons.crown,
+                      size: 20,
+                      color: isPremium
+                          ? Colors.white
+                          : (isDark
+                                ? const Color(0xFFF8FAFC)
+                                : const Color(0xFF475569)),
                     ),
                   ),
                 ),
@@ -315,6 +371,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             dayTotals: weekTotals,
             onSelected: _selectDay,
           ),
+          const SizedBox(height: 12),
           if (hasError) ...[
             _LoadErrorCard(onRetry: () => _retry(day)),
             const SizedBox(height: 12),
@@ -392,7 +449,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onPressed: () => retryEnergyBudget(ref, key),
             child: const Text('Chưa tải đủ ngân sách · Thử lại'),
           ),
-        const SizedBox(height: 10),
+        const _HomeSectionDivider(),
+        const SizedBox(height: 18),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -476,14 +534,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           const SizedBox(height: 10),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+        const _HomeSectionDivider(),
+        const SizedBox(height: 20),
         Text(
           'Hoạt động & sức khỏe',
-          style: theme.textTheme.titleMedium?.copyWith(
+          style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         HomeWellnessCards(
           steps: daySteps,
           stepsLoading: stepState.isLoading,
@@ -491,77 +551,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           waterLoading: waterState.isLoading || waterState.hasError,
           waterActionLoading: action.isLoading,
           onQuickAddWater: () => _quickAddWater(day),
-          onOpenWater: () => _quickEntry(day, JournalQuickAction.addWater),
           sleepLog: daySleep,
           sleepLoading: sleepState.isLoading,
-          onOpenSteps: () => context.push('${AppRoutes.wellness}?tab=1'),
-          onOpenSleep: () => context.push('${AppRoutes.wellness}?tab=3'),
-        ),
-        const SizedBox(height: 12),
-        HomeNutrientPanels(
-          totals: totals,
-          target: targetReady ? targetState.value : null,
-          targetStatus: targetState.isLoading
-              ? 'Đang tải mốc…'
-              : targetState.hasError
-              ? 'Chưa tải được mốc'
-              : null,
-          onEditTarget: targetReady
-              ? () => openNutritionTargetForm(
-                  context,
-                  ref,
-                  key == localDateKey(today) ? targetState.value : null,
-                )
-              : null,
-        ),
-        const SizedBox(height: 12),
-        DetailsDisclosure(
-          key: const ValueKey('dashboard-details'),
-          title: 'Xem thêm',
-          builder: (_) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _MetricGrid(
-                waterMl: totalWaterMl(water),
-                waterLoading: waterState.isLoading || waterState.hasError,
-                waterActionLoading: action.isLoading,
-                onQuickAddWater: () => _quickAddWater(day),
-                activityMinutes: totalActivityMinutes(activities),
-                activityLoading:
-                    activityState.isLoading || activityState.hasError,
-                mealCount: meals.length,
-                mealLoading: !mealReady,
-                latestWeight: latestWeight,
-                weightLoading: metricsState.isLoading || metricsState.hasError,
-              ),
-              const SizedBox(height: 16),
-              NutritionTargetCard(day: day, meals: mealsState),
-              const SizedBox(height: 16),
-              DashboardGoalsCard(
-                today: day,
-                meals: mealsState,
-                water: waterState,
-                activity: activityState,
-                metrics: metricsState,
-              ),
-              const SizedBox(height: 16),
-              WeeklyReflectionCard(today: today),
-            ],
-          ),
+          sleepActiveStart: activeSleepStart,
+          sleepActionLoading: _sleepBusy,
+          onToggleSleepTimer: () => _toggleSleepTimer(activeSleepStart),
         ),
         const SizedBox(height: 24),
-        const HealthDisclaimer(),
+        const _HomeSectionDivider(),
+        const SizedBox(height: 20),
+        Text(
+          'Lối sống & kế hoạch',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _HomeHabitsBar(
+          key: const ValueKey('home-habits-bar'),
+          onTap: () => context.push(AppRoutes.wellness),
+        ),
       ],
     );
   }
-}
-
-BodyMetric? _latestWeight(List<BodyMetric> metrics) {
-  if (metrics.isEmpty) return null;
-  return metrics.reduce(
-    (latest, current) =>
-        current.measuredAt.isAfter(latest.measuredAt) ? current : latest,
-  );
 }
 
 SleepLog? _sleepForDay(List<SleepLog> logs, DateTime day) {
@@ -571,113 +583,170 @@ SleepLog? _sleepForDay(List<SleepLog> logs, DateTime day) {
   return matches.reduce((a, b) => b.end.isAfter(a.end) ? b : a);
 }
 
-class _MetricGrid extends StatelessWidget {
-  const _MetricGrid({
-    required this.waterMl,
-    required this.waterLoading,
-    required this.waterActionLoading,
-    required this.onQuickAddWater,
-    required this.activityMinutes,
-    required this.activityLoading,
-    required this.mealCount,
-    required this.mealLoading,
-    required this.latestWeight,
-    required this.weightLoading,
-  });
-
-  final int waterMl;
-  final bool waterLoading;
-  final bool waterActionLoading;
-  final VoidCallback onQuickAddWater;
-  final int activityMinutes;
-  final bool activityLoading;
-  final int mealCount;
-  final bool mealLoading;
-  final BodyMetric? latestWeight;
-  final bool weightLoading;
+class _HomeSectionDivider extends StatelessWidget {
+  const _HomeSectionDivider();
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.metricColors;
-    final integer = NumberFormat.decimalPattern('vi');
-    final decimal = NumberFormat('0.#', 'vi');
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 680 || textScale < 1.4 ? 2 : 1;
-        final width =
-            (constraints.maxWidth - AppSpacing.md * (columns - 1)) / columns;
-        final height = columns == 1 ? 200.0 : 185.0;
-        final tiles = [
-          MetricTile(
-            key: const ValueKey('dashboard-water'),
-            title: 'Nước',
-            icon: AppIcons.water,
-            value: waterLoading ? '—' : integer.format(waterMl),
-            unit: 'ml',
-            accentBackground: colors.waterContainer,
-            accentForeground: colors.onWaterContainer,
-            action: FilledButton.tonal(
-              key: const ValueKey('dashboard-details-water-add'),
-              onPressed: waterActionLoading ? null : onQuickAddWater,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                visualDensity: VisualDensity.compact,
-              ),
-              child: const Text('+250 ml'),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.08)
+          : const Color(0xFFE4E7F0),
+    );
+  }
+}
+
+class _HomeHabitsBar extends StatelessWidget {
+  const _HomeHabitsBar({required this.onTap, super.key});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF151824) : Colors.white;
+    final borderCol = isDark
+        ? const Color(0xFF2D3348)
+        : const Color(0xFFE2E6F2);
+    final accent = isDark ? const Color(0xFFA78BFA) : const Color(0xFF6D28D9);
+    final chipBg = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFFF3F4F9);
+    final chipText = isDark
+        ? const Color(0xFFD1D5E5)
+        : const Color(0xFF475569);
+
+    const tags = ['Bước chân', 'Giấc ngủ', 'Nhắc bữa', 'Thực đơn'];
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: borderCol),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.045),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: isDark
+                              ? const [Color(0xFF3B2878), Color(0xFF241B4D)]
+                              : const [Color(0xFFEDE9FE), Color(0xFFDDD6FE)],
+                        ),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(AppIcons.sparkles, color: accent, size: 21),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Thói quen của bạn',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Quản lý lịch sinh hoạt hằng ngày',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.2 : 0.1),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Mở',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(AppIcons.chevronRight, size: 14, color: accent),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in tags)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: chipBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          tag,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: chipText,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
-          MetricTile(
-            key: const ValueKey('dashboard-activity'),
-            title: 'Vận động',
-            icon: AppIcons.activity,
-            value: activityLoading ? '—' : integer.format(activityMinutes),
-            unit: 'phút',
-            accentBackground: colors.activityContainer,
-            accentForeground: colors.onActivityContainer,
-          ),
-          MetricTile(
-            key: const ValueKey('dashboard-meals'),
-            title: 'Bữa ăn',
-            icon: AppIcons.nutrition,
-            value: mealLoading ? '—' : integer.format(mealCount),
-            unit: 'bữa',
-            accentBackground: colors.mealContainer,
-            accentForeground: colors.onMealContainer,
-          ),
-          MetricTile(
-            key: const ValueKey('dashboard-weight'),
-            title: 'Cân nặng',
-            icon: AppIcons.weight,
-            value: weightLoading
-                ? '—'
-                : latestWeight == null
-                ? '—'
-                : decimal.format(latestWeight!.weightKg),
-            unit: latestWeight == null || weightLoading ? '' : 'kg',
-            subtitle: latestWeight == null
-                ? 'Chưa có lần cân nào'
-                : 'Ngày ${DateFormat('dd/MM/yyyy').format(latestWeight!.measuredAt)}',
-            accentBackground: colors.weightContainer,
-            accentForeground: colors.onWeightContainer,
-          ),
-        ];
-        return Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
-          children: [
-            for (final tile in tiles)
-              SizedBox(
-                width: width,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: height),
-                  child: tile,
-                ),
-              ),
-          ],
-        );
-      },
+        ),
+      ),
     );
   }
 }

@@ -33,6 +33,7 @@ import 'delete_meal_plan_dialog.dart';
 import 'health_connect_steps_card.dart';
 import 'meal_plan_suggestion_dialog.dart';
 import 'sleep_insights.dart';
+import 'wao_steps_view.dart';
 import 'weight_progress_panel.dart';
 import 'wellness_hub.dart';
 import '../../../core/theme/reference_palette.dart';
@@ -91,7 +92,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
                         'Bước chân',
                         'Giấc ngủ',
                         'Dưỡng chất',
-                        'Cân nặng',
+                        'Chỉ số sức khỏe',
                       ][_tab],
                     ),
                     leading: BackButton(
@@ -117,7 +118,7 @@ class _WellnessScreenState extends State<WellnessScreen> {
                           'Bước chân',
                           'Giấc ngủ',
                           'Dưỡng chất',
-                          'Cân nặng & ngân sách',
+                          'Chỉ số sức khỏe',
                         ].indexed)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
@@ -809,115 +810,159 @@ class _StepPanelState extends WellnessPanelState<StepPanel>
       _updatePolling();
     });
     final currentSnapshot = owner == currentUid ? snapshot : null;
-    final day = localDateKey(ref.watch(localClockProvider));
+    final today = localDateOnly(ref.watch(localClockProvider));
+    final day = localDateKey(today);
     final row = (currentSnapshot?['days'] as Map?)?[day] as Map?;
     final supported = currentSnapshot?['supported'] == true;
     final running = currentSnapshot?['running'] == true;
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF151822) : Colors.white;
+    final borderCol = isDark
+        ? const Color(0xFF262B3A)
+        : const Color(0xFFE4E7F0);
+
+    final syncSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Bộ đếm bước chân'),
-        const Text(
-          'Dùng cảm biến bước chân, không cần API trả phí hoặc vị trí GPS. Chỉ ghi trong khoảng theo dõi. Calo đi bộ là ước tính riêng và chỉ cộng ngân sách khi bạn xác nhận. Lịch sử giữ bản đo cao nhất mỗi ngày, không cộng chồng số bước từ nhiều điện thoại.',
-        ),
         feedback(),
-        if (syncError != null) Text(syncError!),
-        if (currentSnapshot == null)
-          const LinearProgressIndicator()
-        else if (!supported)
-          const Text(
-            'Thiết bị/nền tảng chưa cung cấp cảm biến bước chân. Không tạo số bước giả. Bạn vẫn xem được lịch sử đã đồng bộ.',
+        if (syncError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              syncError!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
           ),
-        if (supported) ...[
-          Text(
-            row == null
-                ? 'Hôm nay chưa đo'
-                : '${row['steps']} bước đã ghi hôm nay',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          Text(
-            running ? 'Đang theo dõi · có thông báo thường trực' : 'Đang tắt',
-          ),
-          FilledButton(
-            key: const ValueKey('toggle-steps'),
-            onPressed: busy
-                ? null
-                : () async {
-                    await act((uid) async {
-                      final device = ref.read(wellnessDeviceProvider);
-                      if (running) {
-                        await device.stopSteps(uid);
-                      } else {
-                        if (!await device.requestMotion() ||
-                            !await device.requestNotifications()) {
-                          throw const FormatException(
-                            'Cần quyền Hoạt động thể chất và thông báo để bật theo dõi.',
-                          );
-                        }
-                        if (ref.read(authSessionProvider).value?.uid != uid) {
-                          return;
-                        }
-                        await device.startSteps(uid);
-                      }
-                    });
-                    await Future<void>.delayed(
-                      const Duration(milliseconds: 500),
-                    );
-                    await refresh();
-                  },
-            child: Text(running ? 'Dừng đếm bước' : 'Bật đếm bước'),
-          ),
-          OutlinedButton(
-            onPressed: busy
-                ? null
-                : () => act((uid) async {
-                    final data = await ref
-                        .read(wellnessDeviceProvider)
-                        .steps(uid);
-                    for (final entry
-                        in ((data['days'] as Map?) ?? {}).entries) {
-                      if (ref.read(authSessionProvider).value?.uid != uid) {
-                        return;
-                      }
-                      await ref
-                          .read(wellnessRepositoryProvider)
-                          .syncSteps(uid, {
-                            'day': entry.key,
-                            ...Map<String, dynamic>.from(entry.value as Map),
-                          });
-                    }
-                  }),
-            child: const Text('Đồng bộ dữ liệu trên máy'),
-          ),
-          const Text(
-            'Sau khi khởi động lại/buộc dừng app, mở lại và bật theo dõi nếu đã dừng. Mẫu đầu của ngày hoặc lần bật mới chỉ làm mốc; có thể thiếu bước ngoài khoảng theo dõi.',
-          ),
-        ],
-        const SizedBox(height: 16),
         HealthConnectStepsCard(onSynced: refresh),
-        const SizedBox(height: 16),
-        const Text('Lịch sử đã đồng bộ · 30 ngày có dữ liệu gần nhất'),
-        StepEnergyCard(steps: row?['steps'] as int?),
-        history.when(
-          skipLoadingOnReload: false,
-          loading: () => const LinearProgressIndicator(),
-          error: (_, _) => _problem(() => ref.invalidate(stepHistoryProvider)),
-          data: (days) => days.isEmpty
-              ? const Text('Chưa có dữ liệu bước chân đã đồng bộ.')
-              : Column(
+        if (supported) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: borderCol),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    for (final d in days)
-                      ListTile(
-                        title: Text(d.day),
-                        trailing: Text('${d.steps} bước'),
-                        subtitle: Text(
-                          'Từ ${DateFormat('HH:mm').format(d.startedAt.toLocal())} · khoảng đã đo',
-                        ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Cảm biến bước chân trên máy',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            row == null
+                                ? (running
+                                      ? 'Đang theo dõi · chưa ghi bước hôm nay'
+                                      : 'Đang tắt')
+                                : '${row['steps']} bước hôm nay · ${running ? 'đang theo dõi' : 'đang tắt'}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
                   ],
                 ),
-        ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        key: const ValueKey('toggle-steps'),
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                await act((uid) async {
+                                  final device = ref.read(
+                                    wellnessDeviceProvider,
+                                  );
+                                  if (running) {
+                                    await device.stopSteps(uid);
+                                  } else {
+                                    if (!await device.requestMotion() ||
+                                        !await device.requestNotifications()) {
+                                      throw const FormatException(
+                                        'Cần quyền Hoạt động thể chất và thông báo để bật theo dõi.',
+                                      );
+                                    }
+                                    if (ref
+                                            .read(authSessionProvider)
+                                            .value
+                                            ?.uid !=
+                                        uid) {
+                                      return;
+                                    }
+                                    await device.startSteps(uid);
+                                  }
+                                });
+                                await Future<void>.delayed(
+                                  const Duration(milliseconds: 500),
+                                );
+                                await refresh();
+                              },
+                        child: Text(running ? 'Dừng đếm bước' : 'Bật đếm bước'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () => act((uid) async {
+                                final data = await ref
+                                    .read(wellnessDeviceProvider)
+                                    .steps(uid);
+                                for (final entry
+                                    in ((data['days'] as Map?) ?? {}).entries) {
+                                  if (ref
+                                          .read(authSessionProvider)
+                                          .value
+                                          ?.uid !=
+                                      uid) {
+                                    return;
+                                  }
+                                  await ref
+                                      .read(wellnessRepositoryProvider)
+                                      .syncSteps(uid, {
+                                        'day': entry.key,
+                                        ...Map<String, dynamic>.from(
+                                          entry.value as Map,
+                                        ),
+                                      });
+                                }
+                              }),
+                        child: const Text('Đồng bộ máy'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+
+    return WaoStepsView(
+      today: today,
+      history: history.value ?? const <StepDay>[],
+      todayDeviceSteps: row?['steps'] as int?,
+      syncSection: syncSection,
+      energyCard: StepEnergyCard(steps: row?['steps'] as int?),
     );
   }
 }

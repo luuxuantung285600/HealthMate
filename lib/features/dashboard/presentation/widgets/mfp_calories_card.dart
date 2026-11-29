@@ -504,7 +504,7 @@ class _VerticalTickBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const totalTicks = 9;
+    const totalTicks = 18;
     final filledTicks = (ratio * totalTicks).round().clamp(0, totalTicks);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -512,11 +512,11 @@ class _VerticalTickBar extends StatelessWidget {
         for (var i = totalTicks - 1; i >= 0; i--)
           Container(
             width: 14,
-            height: 2.6,
-            margin: const EdgeInsets.symmetric(vertical: 1.1),
+            height: 1.3,
+            margin: const EdgeInsets.symmetric(vertical: 0.55),
             decoration: BoxDecoration(
               color: i < filledTicks ? activeColor : inactiveColor,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(1),
             ),
           ),
       ],
