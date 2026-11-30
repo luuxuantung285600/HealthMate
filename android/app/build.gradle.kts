@@ -6,10 +6,17 @@ import java.util.Base64
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// A separate debug entry point has its own package and no production resources.
+val localDemoBuild = providers.gradleProperty("target").orNull
+    ?.replace('\\', '/')?.substringAfterLast('/') == "main_local_demo.dart"
+if (!localDemoBuild) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 val releaseKeys = Properties()
@@ -24,6 +31,9 @@ val signingReady = listOf("storeFile", "storePassword", "keyAlias", "keyPassword
 // cannot evade the guard by omitting "release" from the command line.
 gradle.taskGraph.whenReady {
     if (allTasks.any { it.name.contains("release", ignoreCase = true) }) {
+        if (localDemoBuild) {
+            throw GradleException("The local Firebase demo is debug-only.")
+        }
         if (!signingReady) {
             throw GradleException("HealthMate release signing is not configured. Supply private android/key.properties; see docs/release-readiness.md. Debug builds remain available.")
         }
@@ -93,7 +103,8 @@ extensions.configure<ApplicationExtension> {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.healthmate"
+        applicationId = if (localDemoBuild) "com.example.healthmate.localdemo" else "com.example.healthmate"
+        manifestPlaceholders["healthmateAppLabel"] = if (localDemoBuild) "HealthMate Demo" else "HealthMate"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(flutter.minSdkVersion, 26)

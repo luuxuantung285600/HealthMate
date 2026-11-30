@@ -32,9 +32,16 @@ final authSessionProvider = StreamProvider<AuthUser?>(
 /// Independent of profile/admin runtime so deletion can resume after users/{uid}
 /// is gone and suspended owners retain access to their deletion request.
 final accountDeletionJobProvider = StreamProvider<AccountDeletionJob?>((ref) {
-  final user = ref.watch(authSessionProvider).value;
-  if (user?.emailVerified != true) return Stream.value(null);
-  return ref.watch(accountDataRepositoryProvider).watchDeletion(user!.uid);
+  // Token/session refreshes for the same verified account must not tear down
+  // this shared check while startup consumers are awaiting its first result.
+  final uid = ref.watch(
+    authSessionProvider.select((session) {
+      final user = session.value;
+      return user?.emailVerified == true ? user!.uid : null;
+    }),
+  );
+  if (uid == null) return Stream.value(null);
+  return ref.watch(accountDataRepositoryProvider).watchDeletion(uid);
 }, retry: (_, _) => null);
 
 final authControllerProvider =

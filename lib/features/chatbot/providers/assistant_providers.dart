@@ -13,9 +13,14 @@ import '../models/assistant_request.dart';
 import '../models/chat_models.dart';
 import 'chat_providers.dart';
 
-// Optional Cloudflare Worker gateway URL; when empty, falls back to GeminiAiClient.
+// Cloudflare Worker gateway URL; defaults to the live worker so plain
+// `flutter run` works without extra --dart-define flags, while still allowing
+// explicit overrides (including empty string) via --dart-define.
 final chatApiEndpointProvider = Provider<String>(
-  (ref) => const String.fromEnvironment('HEALTHMATE_CHAT_API_URL'),
+  (ref) => const String.fromEnvironment(
+    'HEALTHMATE_CHAT_API_URL',
+    defaultValue: 'https://healthmate-chat-api.healthmate-chat-api.workers.dev/v1/chat',
+  ),
 );
 
 final flexibleChatAvailableProvider = Provider<bool>(

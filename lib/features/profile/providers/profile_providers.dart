@@ -21,19 +21,21 @@ final healthProfileRepositoryProvider = Provider<HealthProfileRepository>(
 final profileBootstrapProvider = FutureProvider<void>((ref) async {
   final user = ref.watch(authSessionProvider).value;
   if (user == null || !user.emailVerified) return;
-  if (await ref.watch(accountDeletionJobProvider.future) != null ||
-      !ref.mounted) {
-    return;
+  final deletionCheck = ref.watch(accountDeletionJobProvider.future);
+  final repository = ref.watch(healthProfileRepositoryProvider);
+  Future<void> loadProfile() async {
+    if (await deletionCheck != null || !ref.mounted) return;
+    await repository.ensureProfile(uid: user.uid, email: user.email ?? '');
   }
-  await ref
-      .watch(healthProfileRepositoryProvider)
-      .ensureProfile(uid: user.uid, email: user.email ?? '')
-      .timeout(
-        profileBootstrapTimeout,
-        onTimeout: () => throw const ProfileFailure(
-          'Không thể tải hồ sơ trong thời gian chờ. Hãy kiểm tra kết nối rồi thử lại.',
-        ),
-      );
+
+  // The server-only deletion check can also stall while offline. Bound the
+  // whole startup operation without treating an unconfirmed check as access.
+  await loadProfile().timeout(
+    profileBootstrapTimeout,
+    onTimeout: () => throw const ProfileFailure(
+      'Không thể tải hồ sơ trong thời gian chờ. Hãy kiểm tra kết nối rồi thử lại.',
+    ),
+  );
 }, retry: (retryCount, error) => null);
 
 final userProfileProvider = StreamProvider<UserProfile?>((ref) async* {

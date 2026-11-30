@@ -46,18 +46,18 @@ class GeminiChatAssistant implements ChatAssistant {
 
     try {
       check();
-      final planBody = conversation.body('plan');
-      final planJson = await GeminiAiClient.generateText(
-        model: GeminiAiClient.chatModel,
-        systemPrompt: _plannerSystemPrompt,
-        userPrompt: jsonEncode(planBody),
-        responseMimeType: 'application/json',
-      );
-      check();
-
       List<ChatDataRequest> requests = const [];
-      if (planJson.trim().isNotEmpty) {
-        try {
+      try {
+        final planBody = conversation.body('plan');
+        final planJson = await GeminiAiClient.generateText(
+          model: GeminiAiClient.chatModel,
+          systemPrompt: _plannerSystemPrompt,
+          userPrompt: jsonEncode(planBody),
+          responseMimeType: 'application/json',
+        );
+        check();
+
+        if (planJson.trim().isNotEmpty) {
           final decoded = jsonDecode(planJson);
           if (decoded is Map<String, dynamic> && decoded['requests'] is List) {
             final rawList = (decoded['requests'] as List).take(3);
@@ -66,10 +66,13 @@ class GeminiChatAssistant implements ChatAssistant {
                 ChatDataRequest.parse(item, conversation.today),
             ];
           }
-        } catch (_) {
-          // Fall back to general answer without personal reads if planner returns unusual schema.
-          requests = const [];
         }
+      } on ChatFailure {
+        rethrow;
+      } catch (_) {
+        // If Phase 1 planning fails (e.g., schema/JSON mode unsupported),
+        // continue to Phase 2 so general chat still responds.
+        requests = const [];
       }
 
       final results = requests.isEmpty
@@ -117,12 +120,18 @@ class GeminiChatAssistant implements ChatAssistant {
         );
       }
       if (text.contains('app check') ||
+          text.contains('appcheck') ||
+          text.contains('401') ||
           text.contains('403') ||
+          text.contains('404') ||
+          text.contains('unauthenticated') ||
           text.contains('permission') ||
           text.contains('api key') ||
-          text.contains('not enabled')) {
+          text.contains('not enabled') ||
+          text.contains('has not been used') ||
+          text.contains('developer_error')) {
         throw const ChatFailure(
-          'Chưa xác thực được dịch vụ Gemini/Firebase AI. Hãy bật Firebase AI Logic trên Firebase Console hoặc chạy với --dart-define=GEMINI_API_KEY=...',
+          'Chưa xác thực được dịch vụ AI (App Check / Gemini API). Hãy chạy bằng tool/run_android.ps1 hoặc truyền --dart-define=GEMINI_API_KEY=...',
         );
       }
       throw const ChatFailure(

@@ -5487,3 +5487,52 @@ Bằng chứng: build/android-device-run-20261119/verification.json (ignored).
   đồng bộ test. Chỉ đề xuất, chưa thực hiện.
 
 Chi tiết file/dòng, cách tái hiện và log: [audit-2026-11-29.md](audit-2026-11-29.md).
+
+## 30/11/2026 — Bản Android demo miễn phí bằng Firebase Emulator
+
+- **Phạm vi:** hỗ trợ môi trường Firebase/Auth hiện có theo yêu cầu chạy
+  miễn phí trên điện thoại; không triển khai thêm giai đoạn nghiệp vụ.
+- Thêm entry point debug `lib/main_local_demo.dart`, script khởi động/seed
+  localhost và hướng dẫn `docs/local-android-demo.md`. Bản cài có tên
+  **HealthMate Demo**, package `com.example.healthmate.localdemo`, project
+  cố định `demo-healthmate-admin`, nhãn DEMO LOCAL. App chính vẫn riêng biệt.
+- Dùng Auth/Firestore Emulator tại 127.0.0.1:9098/8092 qua USB adb reverse.
+  Hồ sơ ban đầu là dữ liệu minh họa có nhãn; không seed nhật ký sức khỏe.
+  AI và Play Billing tắt trong entry point demo. Không gọi Firebase production,
+  không thay đổi billing, Rules online hoặc dữ liệu tài khoản thật.
+- **Kiểm tra:** Dart format, Node syntax, PowerShell parser, git diff --check
+  qua; analyze entry point demo không issue. APK Android arm64 debug build
+  thành công. SDK thật qua đăng nhập xác minh, đọc hồ sơ/marker xóa, CRUD
+  nhật ký nước và chặn đọc chéo UID; seed chạy lại không ghi đè hồ sơ có sẵn.
+  Gradle dry-run xác nhận bản chính vẫn có Google Services; release demo bị
+  từ chối đúng guard. Không chạy lại toàn bộ Flutter suite trong đợt demo.
+- **Thiết bị thật:** AAXL6R5C10003152 nhận hai package app chính và demo;
+  install -r thành công với package demo đã kiểm tra. Cold start và lần nối
+  USB lại đều vào Trang chủ, có Nhật ký/Thêm món; xác nhận topResumedActivity
+  thuộc demo. Các cổng reverse 9098/8092 đã nối lại theo yêu cầu người dùng.
+- **Bàn giao:** build/releases/healthmate-local-demo-20261130-debug.apk;
+  SHA256 2C2B8CF919DF4517E8699B752A058CB70ED3DDF69BABDDCF4A98D51BC6D7A4B1.
+  Log SDK/build/guard trong build/local-demo và build/startup-profile-20261130.
+- **Giới hạn:** cần máy tính chạy Emulator và kết nối USB. Không phải bản
+  online hoặc cam kết Gemini miễn phí. Android có cảnh báo tương thích native
+  16 KB của thư viện có sẵn; đã quan sát app mở được, chưa sửa cảnh báo này.
+  Các sửa Auth/Profile dang dở từ lượt trước và code chatbot của Gemini được
+  giữ nguyên, chưa coi là đã nghiệm thu toàn bộ. Chưa commit/push.
+- **Tiếp theo đề xuất:** người dùng thử các luồng demo trên điện thoại;
+  không tự chuyển sang thay đổi Firebase online hoặc sửa tính năng khác.
+
+## 30/11/2026 — Mở web admin cho bản demo Android miễn phí
+
+- Khởi động server admin local tại http://127.0.0.1:4173, dùng cấu hình
+  Emulator đã có và cùng project demo-healthmate-admin với app điện thoại.
+- Bổ sung admin@healthmate.local vào tool/seed_local_demo.mjs: xác minh
+  email và tạo role trong emulator; các document có sẵn được giữ nguyên.
+  Không chạy script seed fixture cũ vốn có thể đặt lại dữ liệu thử nghiệm.
+- Kiểm tra thật: Node syntax qua, seed và server chạy thành công; đăng nhập
+  bằng giao diện browser vào dashboard Tổng quan, hiển thị 2 tài khoản local,
+  AI tắt và nhãn DỮ LIỆU THỬ. Đã giữ tab admin mở cho người dùng.
+- Cập nhật docs/local-android-demo.md với lệnh chạy và tài khoản local.
+  Danh mục local trống, không sao chép production; Cloud Functions chưa chạy
+  nên thống kê tài khoản tổng vẫn ghi chưa có số liệu. Không bịa thống kê.
+- Không deploy, không đổi Rules hoặc dữ liệu Firebase online. Không tự
+  chuyển sang bổ sung chức năng quản trị hoặc triển khai backend khác.
